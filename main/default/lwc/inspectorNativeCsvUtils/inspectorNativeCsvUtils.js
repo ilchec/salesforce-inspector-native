@@ -66,10 +66,7 @@ export function detectCsvDelimiter(text) {
 }
 
 /**
- * Parses tab-separated data as pasted from Excel/Google Sheets/clipboard (the format browsers
- * receive on a paste event from a spreadsheet selection) using the same quoted-field handling as
- * parseCsv, so a pasted block of cells can be imported through the exact same mapping flow as a
- * CSV file.
+ * Parses tab-separated text pasted from a spreadsheet, with the same quote handling as parseCsv.
  */
 export function parseClipboardData(text) {
   return parseCsv(text, '\t');
@@ -111,9 +108,8 @@ export function coerceCsvValue(column, rawValue) {
   }
   if (column?.type === 'number') {
     const parsed = Number(trimmed);
-    // Treated the same as a blank cell rather than passing an unparseable string through - it
-    // would otherwise reach serializeGqlValue as NaN, which corrupts the outgoing GraphQL
-    // mutation for the whole batch, not just this row.
+    // An unparseable number is treated as blank; NaN would break the GraphQL mutation for the whole
+    // batch.
     return Number.isNaN(parsed) ? null : parsed;
   }
   return trimmed;
@@ -146,11 +142,8 @@ export function buildCsvTemplate(columns) {
 }
 
 /**
- * Builds a CSV report of a save attempt: one row per submitted record, with the same field
- * columns as the grid that was saved, plus Status ("Success"/"Failed"), Record Name (the record's own
- * name field(s), e.g. Account.Name or Contact's FirstName+LastName - same value shown in the
- * results table's Name column), and Detail (the created/updated record Id, or the failure reason)
- * columns.
+ * CSV report of a save: one row per submitted record with the grid's field columns, plus Status
+ * ("Success"/"Failed"), Record Name and Detail (record Id or failure reason).
  * @param {Array} columns - The grid's column models, [{ apiName, ... }].
  * @param {Array} resultRows - [{ values: {apiName: value}, status, name, detail }] per submitted row.
  */
@@ -170,9 +163,7 @@ export function buildResultsCsv(columns, resultRows) {
 }
 
 /**
- * Builds a plain CSV export of the grid's current rows as-is (whatever is currently in memory,
- * including unsaved edits) - one row per record, same field columns as the grid, no Status/Detail
- * columns (unlike buildResultsCsv, this isn't reporting a save attempt).
+ * CSV of the grid's current rows, including unsaved edits, with the grid's field columns.
  * @param {Array} columns - The grid's column models, [{ apiName, ... }].
  * @param {Array} rows - The grid's current rows, [{ values: {apiName: value} }].
  */

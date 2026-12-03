@@ -1,8 +1,6 @@
 @IsTest
 private class InspectorNativeTranslationSearchTest {
-    // Canned ExternalString (Custom Label) Tooling query response - Custom Label content is
-    // inherently org-specific, so tests target this mock's own known shape rather than anything
-    // that might or might not exist in whatever org this runs in.
+    // Canned ExternalString (custom label) query response, so results don't depend on the org.
     private class ExternalStringMock implements HttpCalloutMock {
         String responseBody = '{"records":[]}';
 
@@ -14,8 +12,7 @@ private class InspectorNativeTranslationSearchTest {
         }
     }
 
-    // Bypasses the real Visualforce session-id bridge for tests - see InspectorNativeFieldCreatorTest
-    // for why cachedApiSessionId is @TestVisible specifically for this.
+    // Skips the Visualforce session page, which doesn't render in tests.
     private static void stubApiSessionId() {
         InspectorNativeTranslationSearch.cachedApiSessionId = 'test-session-id';
     }
@@ -63,8 +60,7 @@ private class InspectorNativeTranslationSearchTest {
         mock.responseBody = '{"records":[{"Id":"01e000000000001AAA","Name":"My_Test_Label","MasterLabel":"My Test Label","Value":"Some translatable text","Category":"Test"}]}';
         Test.setMock(HttpCalloutMock.class, mock);
 
-        // A nonsense term unlikely to also match anything in the org's own describe scan, so this
-        // result is deterministically driven only by the mocked Custom Label response above.
+        // A term that won't match anything in the describe scan, so only the mocked label matches.
         Test.startTest();
         List<InspectorNativeTranslationSearch.SearchResult> results = InspectorNativeTranslationSearch.search('zzzqqqnonexistentxyz123');
         Test.stopTest();
@@ -77,11 +73,8 @@ private class InspectorNativeTranslationSearchTest {
         System.assertEquals('Test', results[0].labelCategory);
     }
 
-    // Reproduces a live bug: a label that matched via Name/MasterLabel can have a blank Value - the
-    // JSON response then omits that key entirely, so row.get('Value') comes back null. The sort
-    // comparator that runs over every result previously called .compareTo() directly on that null
-    // matchedText and threw "Attempt to de-reference a null object" - confirmed live, fixed by
-    // defaulting to '' when building the result and by making the comparator itself null-safe.
+    // A label matched by Name/MasterLabel can have no Value in the response; results must still
+    // sort without a null dereference.
     @IsTest
     static void searchHandlesACustomLabelWithNoValueWithoutThrowing() {
         stubApiSessionId();

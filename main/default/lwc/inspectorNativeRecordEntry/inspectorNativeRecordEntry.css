@@ -1,5 +1,4 @@
-/* Previously provided by lightning-modal-body/lightning-modal-footer before this component
-   stopped being a LightningModal - now plain divs, so their layout is spelled out here instead. */
+/* Layout for the body and footer containers. */
 .entry-body {
   padding: 0.5rem 0;
 }
@@ -151,20 +150,14 @@
   align-items: center;
 }
 
-/* No max-height/overflow wrapper here on purpose (removed) - lightning-combobox (used for
-   Picklist-type fields in this grid) renders its dropdown inside its own shadow DOM, positioned
-   relative to the field itself. An overflow:auto ancestor clips that dropdown instead of letting
-   it float over the rest of the page, with no CSS-only way to override it from outside (confirmed
-   elsewhere in this app - see Field Creator's and the related list's own history of this exact
-   issue). The grid now scrolls with the page instead of in its own capped viewport; the sticky
-   header below still works the same way relative to page scroll. */
+/* No overflow wrapper around the grid: lightning-combobox dropdowns would be clipped by it.
+   The grid scrolls with the page; the header stays sticky. */
 
 .record-grid-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  /* --lwc-colorBackgroundAlt2 (force:base.colorBackgroundAlt2) is INTERNAL-access and not usable
-     from a custom (c) namespace component - plain hex here instead of a design token. */
+  /* Plain hex: the matching design token isn't available to c-namespace components. */
   background: #f3f3f3;
 }
 
@@ -182,4 +175,11 @@
 .paste-textarea {
   font-family: monospace;
   min-height: 16rem;
+}
+
+.grid-pager {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
 }

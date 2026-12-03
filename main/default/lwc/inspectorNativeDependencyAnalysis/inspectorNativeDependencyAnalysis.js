@@ -6,17 +6,10 @@ import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
 
 /**
- * Impact Analysis tab: "what references this custom field/object" - Flows, Apex, layouts, and more,
- * via the Tooling API's Dependency API (MetadataComponentDependency). Backed by
- * InspectorNativeDependencyAnalysis - see that class's doc comment for why this needs a Tooling API
- * callout even though it's read-only, and for the coverage caveats (no Reports, 2,000-row cap,
- * shallower Flow coverage than Apex/formula) surfaced here as a persistent banner, not just on an
- * empty result - an empty result must never read as "nothing references this," only as "nothing
- * found by this API."
- *
- * Scoped to custom fields and custom objects, matching InspectorNativePicklistManager's own scope
- * note - a standard field/object doesn't have a CustomField/CustomObject record to resolve a Tooling
- * component Id from.
+ * Impact Analysis tab: what references a custom field or object (Flows, Apex, layouts and more),
+ * from InspectorNativeDependencyAnalysis (the Tooling API's MetadataComponentDependency). A banner
+ * always states the coverage limits (no reports, 2,000-row cap, less complete Flow coverage), so an
+ * empty result reads as "nothing found", not "nothing references this".
  * @alias InspectorNativeDependencyAnalysis
  * @extends LightningElement
  * @hideconstructor

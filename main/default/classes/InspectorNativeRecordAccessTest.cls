@@ -15,10 +15,8 @@ private class InspectorNativeRecordAccessTest {
         System.assertNotEquals('None', result.maxAccessLevel);
     }
 
-    // A deleted record's Id is still syntactically valid (Id.valueOf succeeds), but
-    // UserRecordAccess reports no row for it - the same "no access" shape a genuinely
-    // inaccessible-but-real record would report, without depending on this org's own sharing
-    // model configuration to construct a reliable "can't see it" scenario.
+    // A deleted record's Id gets no UserRecordAccess row, which reads as no access, without
+    // depending on the org's sharing setup.
     @IsTest
     static void returnsNoAccessForARecordThatNoLongerExists() {
         Account acc = new Account(Name = 'To Be Deleted');

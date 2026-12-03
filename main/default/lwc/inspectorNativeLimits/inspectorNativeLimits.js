@@ -5,10 +5,8 @@ const WARNING_THRESHOLD_PERCENT = 70;
 const EXPIRED_THRESHOLD_PERCENT = 90;
 
 /**
- * Limits sub-tab of Limits and Licenses: every org limit System.OrgLimits reports as applicable to
- * this org, as gauges - modeled on Salesforce Inspector Reloaded's own Limits page. Calls
- * InspectorNativeOrgInfo's getOrgLimits() imperatively (not a cacheable wire) on load and on
- * Refresh, same "always current" reasoning as the Licenses sub-tab.
+ * Limits sub-tab of Limits and Licenses: every org limit that applies to this org, as gauges, from
+ * InspectorNativeOrgInfo.getOrgLimits, loaded on open and on Refresh.
  * @alias InspectorNativeLimits
  * @extends LightningElement
  * @hideconstructor

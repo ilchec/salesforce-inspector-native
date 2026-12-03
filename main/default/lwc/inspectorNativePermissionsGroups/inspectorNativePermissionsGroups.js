@@ -20,12 +20,9 @@ const USER_SEARCH_DEBOUNCE_MS = 300;
 const MIN_USER_SEARCH_LENGTH = 2;
 
 /**
- * Permissions and Groups tab: bulk-assign Permission Sets, Permission Set Groups, and Public Groups
- * to a set of users in one operation. A 3-step inline flow (no modal, same convention as the rest
- * of this app) - select items, select users (+ optional expiration date), review the per-assignment
- * results. Backed by InspectorNativePermissionAssignment - see that class's doc comment for why
- * Public Group membership has no expiration option (GroupMember has no such field on the platform)
- * and what happens when a selected user already has a selected item assigned.
+ * Permissions and Groups tab: assign permission sets, permission set groups and public groups to
+ * several users at once, in three steps - pick items, pick users (and an optional expiry date),
+ * review per-assignment results. Uses InspectorNativePermissionAssignment.
  * @alias InspectorNativePermissionsGroups
  * @extends LightningElement
  * @hideconstructor
@@ -203,8 +200,7 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
     this._selectedUsersById = updated;
   }
 
-  // Selected users are shown as removable pills rather than relying on the search results table -
-  // a selection can scroll out of the current search results, but should still be visibly editable.
+  // Selected users show as removable pills, even when they're no longer in the search results.
   get selectedUserPills() {
     return Array.from(this._selectedUsersById.entries()).map(([id, user]) => ({ label: user.name, name: id }));
   }

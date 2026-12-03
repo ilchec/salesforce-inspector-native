@@ -21,7 +21,7 @@ import {
 } from 'c/inspectorNativeSoqlUtils';
 import { LightningElement, wire } from 'lwc';
 
-const DISPLAY_ROWS = 200;
+const DISPLAY_ROWS = 10000;
 const EXPORT_PAGE_SIZE = 2000;
 const EXPORT_ROW_CAP = 50000;
 const MAX_SUGGESTIONS = 60;
@@ -47,9 +47,10 @@ function errorMessage(error) {
  *   preview that can be opened in the editor.
  *
  * Both run through InspectorNativeSoqlRunner (user mode). Record results open in the same editable
- * grid Create Records uses (inspectorNativeRecordEntry in query mode), capped at 200 rows for
- * display; aggregate results show as a read-only table; COUNT() shows the number. "Export all rows"
- * pages through the whole result by Id (keyset pagination, up to 50,000 rows) and downloads a CSV.
+ * grid Create Records uses (inspectorNativeRecordEntry in query mode): up to 10,000 rows, loaded by
+ * Id in pages of 2,000 and shown 100 per page; aggregate results show as a read-only table;
+ * COUNT() shows the number. "Export all rows" pages through the whole result by Id (up to 50,000
+ * rows) and downloads a CSV.
  * Parsing, suggestions and SOQL generation live in inspectorNativeSoqlUtils.
  * @alias InspectorNativeDataExport
  * @extends LightningElement
@@ -61,6 +62,7 @@ export default class InspectorNativeDataExport extends LightningElement {
   isRunning = false;
   isExporting = false;
   exportStatus;
+  loadStatus;
 
   // SOQL editor
   queryText = '';
@@ -106,9 +108,8 @@ export default class InspectorNativeDataExport extends LightningElement {
     }
   }
 
-  // The editor is a native <textarea> (the suggestions need its caret position), which LWC can't
-  // bind a value to - so the text is pushed into it here, e.g. after "Edit as SOQL", picking a
-  // recent query, or switching back to the tab.
+  // The editor is a native <textarea> (suggestions need its caret position), so its text is set
+  // here, e.g. after "Edit as SOQL", picking a recent query, or switching back to the tab.
   renderedCallback() {
     const editor = this.editor;
     if (editor && editor.value !== this.queryText) editor.value = this.queryText;
@@ -546,35 +547,49 @@ export default class InspectorNativeDataExport extends LightningElement {
     this.showGrid = false; // a fresh grid per run
     this.resultMode = undefined;
     try {
-      const { soql: displaySoql, isCapped } = applyDisplayLimit(soql, DISPLAY_ROWS);
-      const result = await runQuery({ soql: displaySoql });
       this.lastQuery = soql;
       const select = parseSoql(soql).select || '';
-      if (result.isCountOnly) {
-        this.resultMode = 'count';
-        this.resultTotal = result.totalSize;
-        return;
+      let records;
+      let columns;
+      let objectApiName;
+      let isAggregate = false;
+      if (canPageById(soql)) {
+        // Plain record query: load up to DISPLAY_ROWS rows, paging by Id like the export does.
+        ({ columns, records, objectApiName, mayHaveMore: this.resultHasMore } = await this.fetchRecords(soql, DISPLAY_ROWS));
+      } else {
+        const { soql: displaySoql, isCapped } = applyDisplayLimit(soql, DISPLAY_ROWS);
+        const result = await runQuery({ soql: displaySoql });
+        if (result.isCountOnly) {
+          this.resultMode = 'count';
+          this.resultTotal = result.totalSize;
+          return;
+        }
+        records = result.records ?? [];
+        isAggregate = result.isAggregate;
+        objectApiName = result.objectApiName;
+        columns = orderColumns(result.fieldApiNames ?? [], select, isAggregate);
+        this.resultHasMore = isCapped && records.length > DISPLAY_ROWS;
+        if (this.resultHasMore) records = records.slice(0, DISPLAY_ROWS);
       }
-      const records = result.records ?? [];
       if (!records.length) {
         this.resultMode = 'empty';
         return;
       }
-      this.resultColumns = orderColumns(result.fieldApiNames ?? [], select, result.isAggregate);
-      this.resultHasMore = isCapped && records.length > DISPLAY_ROWS;
-      this.resultRecords = this.resultHasMore ? records.slice(0, DISPLAY_ROWS) : records;
-      this.resultTotal = this.resultRecords.length;
-      if (result.isAggregate) {
+      this.resultColumns = columns;
+      this.resultRecords = records;
+      this.resultTotal = records.length;
+      if (isAggregate) {
         this.resultMode = 'aggregate';
       } else {
         this.resultMode = 'records';
-        this.resultObjectApiName = result.objectApiName;
+        this.resultObjectApiName = objectApiName;
         this.showGrid = true;
       }
     } catch (error) {
       this.errorText = errorMessage(error);
     } finally {
       this.isRunning = false;
+      this.loadStatus = undefined;
     }
   }
 
@@ -605,8 +620,8 @@ export default class InspectorNativeDataExport extends LightningElement {
   get resultSummary() {
     if (this.resultMode === 'records') {
       return this.resultHasMore
-        ? `Showing the first ${DISPLAY_ROWS} rows - there are more. "Export all rows" downloads everything (up to ${EXPORT_ROW_CAP.toLocaleString()}).`
-        : `${this.resultTotal} row(s).`;
+        ? `Showing the first ${DISPLAY_ROWS.toLocaleString()} rows - there may be more. "Export all rows" downloads everything (up to ${EXPORT_ROW_CAP.toLocaleString()}).`
+        : `${this.resultTotal.toLocaleString()} row(s).`;
     }
     if (this.resultMode === 'aggregate') return `${this.resultTotal} group(s).`;
     return '';
@@ -673,11 +688,21 @@ export default class InspectorNativeDataExport extends LightningElement {
   }
 
   async fetchAllRecords(soql) {
+    const { columns, records, mayHaveMore } = await this.fetchRecords(soql, EXPORT_ROW_CAP, 'exportStatus');
+    return { columns, records, truncated: mayHaveMore };
+  }
+
+  /**
+   * Loads up to `cap` rows of a record query: page by Id when the query allows it, otherwise one
+   * request. mayHaveMore is true when the cap was reached and the user's own LIMIT (if any) is higher.
+   */
+  async fetchRecords(soql, cap, statusProperty = 'loadStatus') {
     const select = parseSoql(soql).select || '';
     const userLimit = getQueryLimit(soql);
-    const target = Math.min(userLimit ?? Number.MAX_SAFE_INTEGER, EXPORT_ROW_CAP);
+    const target = Math.min(userLimit ?? Number.MAX_SAFE_INTEGER, cap);
     const records = [];
     const keys = new Set();
+    let objectApiName;
 
     if (canPageById(soql) && !isAggregateQuery(soql)) {
       let lastId = null;
@@ -686,9 +711,10 @@ export default class InspectorNativeDataExport extends LightningElement {
         // eslint-disable-next-line no-await-in-loop
         const page = await runQuery({ soql: buildKeysetPageQuery(soql, lastId, pageSize) });
         const rows = page.records ?? [];
+        objectApiName = objectApiName ?? page.objectApiName;
         rows.forEach((row) => records.push(row));
         (page.fieldApiNames ?? []).forEach((key) => keys.add(key));
-        this.exportStatus = `Fetched ${records.length.toLocaleString()} rows…`;
+        this[statusProperty] = `Fetched ${records.length.toLocaleString()} rows…`;
         if (rows.length < pageSize) break;
         lastId = rows[rows.length - 1].Id;
       }
@@ -696,11 +722,12 @@ export default class InspectorNativeDataExport extends LightningElement {
       // Sorted or offset queries can't be paged by Id; fetch them in one go.
       const { soql: capped } = applyDisplayLimit(soql, target);
       const result = await runQuery({ soql: capped });
+      objectApiName = result.objectApiName;
       (result.records ?? []).slice(0, target).forEach((row) => records.push(row));
       (result.fieldApiNames ?? []).forEach((key) => keys.add(key));
     }
-    const truncated = records.length >= EXPORT_ROW_CAP && (userLimit === undefined || userLimit > EXPORT_ROW_CAP);
-    return { columns: orderColumns([...keys], select, false), records, truncated };
+    const mayHaveMore = records.length >= cap && (userLimit === undefined || userLimit > cap);
+    return { columns: orderColumns([...keys], select, false), records, objectApiName, mayHaveMore };
   }
 
   downloadCsv(csv, fileName) {

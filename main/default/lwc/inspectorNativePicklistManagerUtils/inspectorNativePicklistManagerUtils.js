@@ -1,14 +1,9 @@
 /**
- * Pure functions behind the Picklist Manager tab. `custom` and `dataType` are both confirmed real
- * UI API FieldInfo properties (see inspectorNativeSchemaExplorerUtils's own doc comment for the
- * verification story) - filtering on them client-side means no extra Apex call is needed just to
- * find which fields on an object are custom picklists.
+ * Pure functions behind the Picklist Manager tab.
  */
 
 /**
- * Every custom Picklist field on the object, sorted by label. Standard-field picklists are excluded
- * here (not just server-side) - they live in a differently-shaped Tooling object this tool doesn't
- * support yet, so there's no reason to even offer them and hit that error on selection.
+ * Every custom picklist field on the object, sorted by label.
  */
 export function filterPicklistFields(objectInfo) {
   const fields = objectInfo?.fields || {};
@@ -36,24 +31,15 @@ export function toggleValueActive(values, index) {
 }
 
 /**
- * Updates one value's display label - the *only* part of an existing value this app lets you edit
- * in place. This is "Rename" in Salesforce's own sense (label only): the value's own identifying
- * "value" (the underlying API-level name) is never touched by this function or exposed as editable
- * anywhere in this tool, confirmed via research to be the safe half of the operation - existing
- * records keep pointing to the same underlying value, unaffected, and only what's displayed
- * changes. Changing the *value* itself is a different, much riskier operation Salesforce doesn't
- * auto-migrate existing records for even via its own APIs (only Setup's own "Replace" flow does,
- * as a background job) - deliberately not offered here.
+ * Changes one value's label. The API value itself is never edited.
  */
 export function updateValueLabel(values, index, newLabel) {
   return values.map((value, i) => (i === index ? { ...value, label: newLabel } : value));
 }
 
 /**
- * Appends a new, active value to the end of the list - new values are never inserted mid-list, so
- * the existing, already-in-use order is never disturbed by adding one more. Blank input is a no-op
- * (returns the same list) rather than an error - the caller decides whether to also validate
- * duplicates via isDuplicatePicklistValue before calling this.
+ * Appends a new active value at the end. Blank input returns the same list; duplicates are checked
+ * by the caller (isDuplicatePicklistValue).
  */
 export function appendNewValue(values, rawValue) {
   const trimmed = (rawValue || '').trim();
@@ -64,11 +50,8 @@ export function appendNewValue(values, rawValue) {
 }
 
 /**
- * Swaps the value at `index` with its neighbor `direction` steps away (-1 for up, +1 for down) - a
- * single adjacent-pair swap, not a full drag-and-drop reorder. Save always resends the complete
- * value list in whatever order it's currently in, so this is the entire reordering mechanism; no
- * separate "order" field or server-side reordering logic is needed. A no-op (returns the same list,
- * not a copy) at either end of the list rather than wrapping around or erroring.
+ * Swaps the value at index with its neighbour (direction -1 up, +1 down). At either end the same
+ * list is returned.
  */
 export function moveValue(values, index, direction) {
   const targetIndex = index + direction;

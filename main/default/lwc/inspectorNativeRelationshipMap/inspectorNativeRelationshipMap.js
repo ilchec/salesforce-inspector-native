@@ -7,20 +7,11 @@ const INITIAL_ROWS_SHOWN = 25;
 const ROWS_SHOWN_INCREMENT = 25;
 
 /**
- * Relationship Map tab: pick an object and see what it looks up to (its own Reference fields) and
- * what looks up to it (its childRelationships), as a three-column hub-and-spoke layout - not a
- * force-directed graph. That's a deliberate scope choice: precise node-to-node line drawing would
- * need either a charting library (this app has none, and doesn't load external scripts - see
- * docs/ARCHITECTURE.md) or runtime DOM measurement to position SVG lines, neither of which can be
- * verified without a live org to render in. A static column layout needs neither, and every
- * relationship is still one glance away. Clicking any node re-centers the map on it, so a whole
- * object graph is still explorable one hop at a time.
+ * Relationship Map tab: an object in the middle, what it looks up to (its reference fields) on one
+ * side and what looks up to it (its child relationships) on the other. Clicking an object
+ * re-centers the map on it.
  *
- * Each column renders inside a fixed-height, independently-scrolling list (not the whole page
- * growing) - starting with the first 25 rows and revealing another 25 per "Show More" click, so an
- * object with dozens of relationships (Task/Event-style polymorphic children are common on nearly
- * everything) never renders an unreadably long, all-at-once list, but every relationship is still
- * reachable - repeated clicks exhaust the full list rather than capping it.
+ * Each column scrolls on its own and shows 25 rows, with Show More adding 25 at a time.
  * @alias InspectorNativeRelationshipMap
  * @extends LightningElement
  * @hideconstructor
@@ -131,11 +122,8 @@ export default class InspectorNativeRelationshipMap extends LightningElement {
     this._childShowCount += ROWS_SHOWN_INCREMENT;
   }
 
-  // A parent/child node's targetApiName might not be in this app's own object list
-  // (getQueryableObjects deliberately excludes system-suffixed objects like __History/__Share,
-  // but those can still be legitimate lookup targets) - re-centering the map still works
-  // regardless, since getObjectInfo doesn't depend on this app's own picker list. The combobox
-  // just won't show a matching selection highlighted for that edge case.
+  // The target may not be in the object picker's list (e.g. __History objects are excluded there);
+  // the map still re-centers, the picker just shows no selection.
   handleNodeClick(event) {
     this.selectObject(event.currentTarget.dataset.object);
   }

@@ -60,22 +60,13 @@ function getOptionFlagsForType(fieldType) {
 }
 
 /**
- * Field Creator tab: pick an object, define one or more custom fields, deploy them - modeled on
- * Salesforce Inspector Reloaded's Field Creator tool, scoped to standalone field types (no
- * Lookup/Master-Detail - see docs/ARCHITECTURE.md for why). Backed by
- * InspectorNativeFieldCreator, the third (and so far last) Apex exception in this app, and the
- * first that writes to org schema rather than just reading data. Field-level security grants (via
- * the Permissions modal) go through the separate InspectorNativeFieldPermissions, applied after a
- * field is successfully created.
+ * Field Creator tab: pick an object, define one or more custom fields and create them, with
+ * InspectorNativeFieldCreator (Metadata API). Lookup and Master-Detail aren't offered. Each field's
+ * result comes back immediately. Field permissions chosen in the Permissions dialog are granted
+ * afterwards with InspectorNativeFieldPermissions, for fields that were created.
  *
- * Deployment is a synchronous Tooling API callout per field (see the Apex class's own doc comment
- * for why that's the mechanism, not the built-in Metadata Apex namespace) - each field's success/
- * failure, with the real error message on failure, is known immediately from deployCustomFields()'s own
- * return value. No polling needed.
- *
- * Row-level detail (type-specific options, permission grants) lives behind the Options/Permissions
- * buttons rather than inline, keeping the main table compact - one row per field with just Label/
- * API Name/Type visible, matching Salesforce Inspector Reloaded's own layout.
+ * Type-specific options and permissions sit behind the Options and Permissions buttons, keeping one
+ * compact row per field.
  * @alias InspectorNativeFieldCreator
  * @extends LightningElement
  * @hideconstructor
@@ -289,9 +280,7 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     return {
       objectApiName: this._selectedObjectApiName,
       label: row.label.trim(),
-      // Matches InspectorNativeFieldSpec.fieldApiName - see that class's own doc comment for why
-      // this whole spec shape lives in its own top-level Apex class rather than nested inside
-      // InspectorNativeFieldCreator.
+      // Matches InspectorNativeFieldSpec.
       fieldApiName: row.apiName.trim(),
       fieldType: row.fieldType,
       length: LENGTH_TYPES.has(row.fieldType) ? row.length : null,
@@ -327,12 +316,8 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     this._deployResults = undefined;
     const rowsBeingDeployed = this._rows;
     const fieldSpecs = rowsBeingDeployed.map((row) => this.buildFieldSpec(row));
-    // fieldSpecs travels as a JSON string (fieldSpecsJson), not a typed List<T> parameter - see the
-    // Apex class's own doc comment for why.
     try {
-      // One Tooling API callout per field, each with its own immediate success/failure and (on
-      // failure) the real error message - see the Apex class's doc comment for why this replaced
-      // the original polling design.
+      // One result per field, with the platform's error message on failure.
       const results = await deployCustomFields({ fieldSpecsJson: JSON.stringify(fieldSpecs) });
       this._deployResults = await this.applyPermissionGrants(results, rowsBeingDeployed);
     } catch (error) {
@@ -342,11 +327,8 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     }
   }
 
-  // Permission grants are applied per successfully-created field, after the fact - a field that
-  // failed to create has nothing to grant permissions on, and a field with no permission grants
-  // configured needs no extra call at all. A grant failure doesn't change the field's own
-  // success/message - it's reported as a separate, additive permissionWarning, since the field
-  // itself was still created fine.
+  // Grants are applied only to fields that were created. A grant failure is reported as a separate
+  // permissionWarning; the field itself was still created.
   async applyPermissionGrants(results, rows) {
     const updatedResults = [];
     for (let i = 0; i < results.length; i += 1) {

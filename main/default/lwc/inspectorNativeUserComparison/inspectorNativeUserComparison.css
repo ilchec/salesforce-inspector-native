@@ -81,15 +81,8 @@
   white-space: nowrap;
 }
 
-/* Each category renders its own separate <table>, so without this, each one's columns auto-size
-   only to its own content - the two user columns end up at a different x
-   position in the Permission Sets table (long labels like "Agentforce Service Agent
-   Configuration" push the Item column wide) than in Public Groups (short labels like "Default"
-   keep it narrow), even though every table shares the same three-column shape. A shared min-width
-   per column, applied via the class every table uses, keeps that offset identical table to table
-   as long as content fits within it; a table with content genuinely longer than these reserves
-   (e.g. an unusually long permission set label) grows past the minimum on its own, falling out of
-   alignment only in that one case, rather than truncating anything to force a hard match. */
+/* Every category is its own table; shared minimum column widths keep the user columns aligned
+   across tables unless a label is longer than the minimum. */
 .comparison-table th:first-child,
 .comparison-table td:first-child {
   min-width: 20rem;

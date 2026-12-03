@@ -1,9 +1,6 @@
 /**
- * Pure functions behind the Impact Analysis tab. `custom` is a confirmed real UI API FieldInfo
- * property (see inspectorNativeSchemaExplorerUtils's own doc comment for the verification story) -
- * filtering on it client-side means the field picker only ever offers fields this tool can actually
- * look up (InspectorNativeDependencyAnalysis only resolves custom fields/objects to a Tooling
- * component Id - see that class's own doc comment for why).
+ * Pure functions behind the Impact Analysis tab. Only custom fields (FieldInfo.custom) are offered,
+ * since the server resolves only custom fields and objects.
  */
 
 /** Every custom field on the object, sorted by label - any data type, not just picklists. */
@@ -16,10 +13,8 @@ export function filterCustomFields(objectInfo) {
 }
 
 /**
- * Groups a flat list of { componentName, componentType } references into one section per
- * componentType, each sorted by name, sections themselves sorted by type - the server already
- * returns rows in this order, but grouping (not just sorting) only makes sense done here, where the
- * grouped-table markup actually needs it.
+ * Groups { componentName, componentType } references into one section per type, sorted by type,
+ * each sorted by name.
  */
 export function groupReferencesByType(references) {
   const byType = new Map();

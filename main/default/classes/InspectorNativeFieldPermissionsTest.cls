@@ -6,8 +6,7 @@ private class InspectorNativeFieldPermissionsTest {
         List<InspectorNativeFieldPermissions.PermissionSetOption> options = InspectorNativeFieldPermissions.getAssignablePermissionSets();
         Test.stopTest();
 
-        // A fresh scratch org isn't guaranteed to have any non-profile-owned permission sets, so
-        // this only asserts the shape is correct for whatever comes back, not a minimum count.
+        // The org may have no non-profile permission sets, so only the shape is checked.
         for (InspectorNativeFieldPermissions.PermissionSetOption option : options) {
             System.assert(String.isNotBlank(option.id), 'Every option should have an id');
             System.assert(String.isNotBlank(option.label), 'Every option should have a label');

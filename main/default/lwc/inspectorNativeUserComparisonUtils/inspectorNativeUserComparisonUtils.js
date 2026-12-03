@@ -1,24 +1,10 @@
 import { gql } from 'lightning/graphql';
 
 /**
- * Pure functions behind the User Comparison tab: building the per-user GraphQL query, extracting a
- * flat comparable object from its response, and the two diff-building shapes the tab's tables share -
- * one for field-based categories (Basic Settings, Profile & Role, where both users always have some
- * value), one for list/set-based categories (Permission Sets, Permission Set Groups, Public Groups,
- * Queues, where an item may genuinely be absent on one side - the "gap" the tab renders as an
- * unchecked checkbox rather than a blank cell).
- *
- * `Profile { Name { value } }` and `UserRole { Name { value } }` traversal from User have never been
- * used elsewhere in this app - only `Manager` traversal (Org Chart) is independently confirmed. Both
- * follow the exact same underlying UI API mechanism confirmed for Manager (each parent relationship
- * on an object has a corresponding field on the GraphQL type, named after the relationship), so this
- * is a low-risk extension of a proven pattern, not a fresh guess - but genuinely not yet confirmed
- * live the way Manager traversal is, worth confirming on the first real deploy.
- *
- * Two separate single-`eq`-match queries (one per selected user) are used rather than one combined
- * `where: { Id: { in: [...] } }` query - `in` isn't used anywhere else in this app (only `eq`/`like`/
- * `and` are proven), so this reuses the exact query shape Org Chart's own buildUserNodeQuery already
- * has confirmed working, rather than gambling on an unverified operator.
+ * Pure functions behind the User Comparison tab: the per-user GraphQL query, flattening its
+ * response, and the two row shapes - field rows (basic settings, profile and role; both users
+ * always have a value) and set rows (permission sets, groups, public groups, queues; an item may be
+ * missing on one side).
  */
 
 /** Every Basic Settings field, in display order - see extractComparisonUserNode for where each key comes from. */
@@ -114,11 +100,9 @@ export function buildUserComparisonQuery(userId) {
 }
 
 /**
- * Flattens a buildUserComparisonQuery response into a plain, comparable object keyed to match
- * BASIC_SETTINGS_FIELDS/PROFILE_ROLE_FIELDS's own `key`s - or null if the user wasn't found/visible.
- * Role/Manager default to a descriptive placeholder rather than an empty string when absent - unlike
- * a list-based category, an empty Role really is a meaningful, common state worth showing plainly,
- * not something that should read like the "gap" a missing permission set/group renders as.
+ * Flattens a buildUserComparisonQuery response into an object keyed like BASIC_SETTINGS_FIELDS and
+ * PROFILE_ROLE_FIELDS, or null when the user isn't found. A missing role or manager shows a
+ * placeholder such as "(No Role)".
  */
 export function extractComparisonUserNode(data) {
   const edge = data?.uiapi?.query?.User?.edges?.[0];
@@ -147,9 +131,7 @@ export function extractComparisonUserNode(data) {
 }
 
 /**
- * One row per field def, reading the same key off each user's flattened comparison data - both
- * users always have *some* value here (even if it's a placeholder like "(No Role)"), so unlike
- * buildSetDiffRows, a mismatched row always has both columns populated, never a gap.
+ * One row per field def, with each user's value.
  */
 export function buildFieldRows(userA, userB, fieldDefs) {
   return fieldDefs.map((fieldDef) => {
@@ -160,11 +142,7 @@ export function buildFieldRows(userA, userB, fieldDefs) {
 }
 
 /**
- * One row per distinct name across the *union* of both lists, sorted alphabetically (not "matches
- * first, then differences" - one consistent order that tends to keep similarly-named items near
- * each other). `hasA`/`hasB` are plain booleans, not the name repeated per column - the name is
- * already the row's own label, so the table renders presence/absence as a checkbox per user
- * instead (the "gap" this tab's design calls for is an unchecked box, not a blank cell).
+ * One row per name in either list, sorted alphabetically, with hasA/hasB booleans.
  */
 export function buildSetDiffRows(namesA, namesB) {
   const setA = new Set(namesA || []);

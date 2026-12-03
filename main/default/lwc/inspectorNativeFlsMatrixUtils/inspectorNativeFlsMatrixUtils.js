@@ -1,7 +1,6 @@
 /**
- * Pure functions behind the FLS Matrix tab: combining the server-loaded field/permission-set/
- * existing-grant lists with in-progress (unsaved) edits into one renderable grid, and the toggle
- * logic for a single Read/Edit checkbox pair.
+ * Pure functions behind the FLS Matrix tab: merging saved access with unsaved edits into the grid,
+ * and the checkbox toggle rules.
  */
 
 export function buildGrantKey(fieldApiName, permissionSetId) {
@@ -21,9 +20,8 @@ export function buildGrantStateMap(existingGrants) {
 }
 
 /**
- * Builds one row per field, one cell per permission set. A cell's state comes from dirtyStateByKey
- * (an in-progress, unsaved edit) if present, otherwise from grantStateByKey (what's actually saved
- * server-side), otherwise "no access" - the same fallthrough a fresh, never-touched cell should show.
+ * One row per field, one cell per permission set. A cell shows the unsaved edit
+ * (dirtyStateByKey) if any, else the saved access (grantStateByKey), else no access.
  */
 export function buildMatrixRows(fields, permissionSets, grantStateByKey, dirtyStateByKey) {
   return (fields || []).map((field) => ({
@@ -45,11 +43,8 @@ export function buildMatrixRows(fields, permissionSets, grantStateByKey, dirtySt
 }
 
 /**
- * Applies one checkbox click to a cell's current state, enforcing the same "Edit implies Read"
- * invariant InspectorNativeFlsMatrix.saveFieldPermissions enforces server-side - checking Edit
- * auto-checks Read; unchecking Read auto-unchecks Edit (you can't have edit access without read
- * access). Kept client-side too so what's shown before Save matches what Save will actually do,
- * rather than surprising the user with a silently-added Read checkmark only after saving.
+ * Applies one Read/Edit click: checking Edit checks Read; unchecking Read unchecks Edit (the server
+ * enforces the same).
  */
 export function toggleCellState(state, field) {
   if (field === 'edit') {
@@ -71,9 +66,7 @@ export function buildDirtyGrantList(dirtyStateByKey) {
 }
 
 /**
- * Object-level access (ObjectPermissions) for one permission set on the FLS Matrix's object - a
- * second header row above the field matrix, one set of six checkboxes per permission set column,
- * since object-level access has no "field" dimension the way FieldPermissions does.
+ * Object-level access (ObjectPermissions) for one permission set: six checkboxes in the header row.
  */
 export function defaultObjectPermissionState() {
   return {
@@ -103,15 +96,10 @@ export function buildObjectPermissionStateMap(existingObjectPermissions) {
 }
 
 /**
- * Applies one checkbox click to an object-permission cell's current state, enforcing the same
- * dependency chain Setup's own "Object Settings" page enforces (and InspectorNativeFlsMatrix.
- * saveFieldPermissions re-applies server-side, so a stale payload can never leave an inconsistent
- * combination saved even if this client-side logic were somehow bypassed):
- * Edit implies Read; Delete implies Read+Edit; View All implies Read; Modify All implies
- * Read+Edit+Delete. Unchecking a box that others depend on cascades the uncheck to those dependents
- * too (unchecking Read also unchecks Edit/Delete/View All/Modify All; unchecking Edit also unchecks
- * Delete/Modify All; unchecking Delete also unchecks Modify All) - Create has no dependency on, or
- * from, anything else.
+ * Applies one object-permission click with Setup's dependencies: Edit needs Read; Delete needs
+ * Read and Edit; View All needs Read; Modify All needs Read, Edit and Delete. Unchecking a
+ * permission unchecks the ones that depend on it. Create is independent. The server re-applies the
+ * same rules.
  */
 export function toggleObjectPermissionState(state, field) {
   const next = { ...state };

@@ -36,7 +36,9 @@ Then:
 
 1. Assign the **Salesforce Inspector Native** permission set: Setup → Permission Sets →
    Salesforce Inspector Native → Manage Assignments → Add Assignment.
-2. Open the App Launcher and search for **Salesforce Inspector Native**.
+2. For people who should also change schema, field access or permission assignments, assign
+   **Salesforce Inspector Native Admin** too (see [Setting it up](#setting-it-up)).
+3. Open the App Launcher and search for **Salesforce Inspector Native**.
 
 The [setup video](https://ilchec.github.io/salesforce-inspector-native/#install) shows these steps,
 plus granting admins the extra permissions some tools need and hiding tools you don't want.
@@ -74,19 +76,29 @@ The bundled permission set grants access to the app, its tab, its Apex classes a
 Visualforce page. It **doesn't** grant access to any object or field. Every tool only works with
 data and metadata the user can already reach through their profile or other permission sets.
 
-A few tools also need a system permission that the bundled permission set deliberately doesn't
-include. Grant it through a separate permission set for admins only:
+A few tools also need system permissions:
 
 | Tool | Extra permission needed |
 |---|---|
-| Field Creator, Picklist Manager, FLS Matrix (saving) | **Customize Application** (Salesforce requires it for any schema change) |
-| Permissions and Groups | **Assign Permission Sets** for permission sets/groups. For public groups, the right to manage groups (normally **Manage Users**) |
-| Permission Risk | **View Setup and Configuration**, to read permission sets and their assignments |
+| Field Creator, Picklist Manager | **Customize Application** and **Modify Metadata Through Metadata API Functions** |
+| FLS Matrix (saving), Field Creator (field permissions) | **Manage Profiles and Permission Sets** |
+| Permissions and Groups | **Assign Permission Sets** for permission sets and groups. For public groups, the right to manage groups (normally **Manage Users**) |
+| Impact Analysis, Permission Risk | **View Setup and Configuration** |
 | Data Export & Query, Data Masking | None, but Data Export & Query allows general-purpose SOQL. Grant it as carefully as you would Data Loader or Workbench. |
 | All other tools | None |
 
-No Remote Site Setting, Named Credential or Connected App is needed. The tools that use the Tooling
-API call your org's own domain.
+The **Salesforce Inspector Native Admin** permission set grants all of these, plus View Roles and
+Manage Custom Permissions, which Salesforce requires alongside them. It grants no object or record
+access, and it doesn't include Modify All Data or View All Data. Assign it together with the base
+permission set to delegated admins. Someone without a needed permission gets a message naming it
+when they try the action.
+
+Record access works as everywhere else in Salesforce: a user can edit or delete a record only when
+their object permissions and sharing allow it. Data Export & Query disables Edit or Delete for
+objects the user can't edit or delete, and a refused delete names the reason.
+
+No Remote Site Setting, Named Credential or Connected App is needed. The tools that use the Tooling API
+or the Metadata API call your org's own domain.
 
 ## What writes to your org
 
@@ -113,7 +125,7 @@ links straight there.
 - **Picklist Manager** works on custom picklist fields with their own value set. It doesn't support
   standard picklists or global value sets. Salesforce's API can't delete a value, so the tool can
   only deactivate one.
-- **Data Export & Query** shows at most 200 rows on screen (export gets up to 50,000). Child-relationship
+- **Data Export & Query** loads at most 10,000 rows on screen, 100 per page (export gets up to 50,000). Child-relationship
   subqueries run, but their rows aren't shown: results show one row per top-level record. A query sorted
   by a field other than Id is exported in one request rather than paged, so a very large one can hit
   Salesforce's heap limit - add a filter, or sort by Id.
@@ -125,7 +137,7 @@ links straight there.
   hidden in the other tools too, even for admins.
 - **Impact Analysis** depends on the Dependency API. That API doesn't cover Reports, returns at most
   2,000 references, and reports Flow references less completely than Apex or formula references.
-- **Data Masking** handles up to 200 records per run.
+- **Data Masking** handles up to 10,000 records per run.
 
 ## Development
 

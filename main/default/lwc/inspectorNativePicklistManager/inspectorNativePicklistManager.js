@@ -7,36 +7,15 @@ import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
 
 /**
- * Picklist Manager tab: pick an object, then a custom picklist field on it, and view/add/activate/
- * deactivate/reorder/rename its values in one table - instead of hunting through Setup's per-object
- * Field-Level detail page. Backed by InspectorNativePicklistManager (Tooling API callout, same
- * shape as Field Creator's field-creation callout) - see that class's doc comment for the scope
- * this tool deliberately stays within (custom fields only, no Global Value Sets). Reordering is
- * single adjacent-pair swaps (Move Up/Down), not free drag-and-drop - Save always resends the
- * complete value list in whatever order it's currently in, so that's the entire mechanism; no
- * separate "order" concept exists anywhere else.
+ * Picklist Manager tab: pick an object and one of its custom picklist fields, then add, activate or
+ * deactivate, reorder (Move Up/Down) and rename values in one table, saved with
+ * InspectorNativePicklistManager (Metadata API). Save sends the complete value list in its current
+ * order. Fields on a Global Value Set aren't supported.
  *
- * "Rename" edits a value's Label only, never its underlying Value - confirmed via research that
- * this is the actual, safe distinction Salesforce itself draws: renaming (label) leaves every
- * existing record pointing at the same underlying value, unaffected, while changing the value
- * itself isn't something the API auto-migrates existing records for (unlike Setup's own "Replace"
- * flow, a background job). The Value column is therefore never editable once a row exists, whether
- * it came from the initial read or was just added in this same session - see
- * inspectorNativePicklistManagerUtils.updateValueLabel's own doc comment for the fuller story.
+ * Rename changes a value's label only; the API value can't be edited, so existing records keep
+ * their value. Values can't be deleted here; deactivate them instead.
  *
- * getPicklistValues/savePicklistValues are both called imperatively, not via @wire - a Tooling API
- * read is a live callout every time (not meaningfully cacheable the way getObjectInfo is, and
- * caching it risks showing stale values right after a save), and the save path obviously has to be
- * imperative regardless.
- *
- * There is deliberately no "Delete Value" action of any kind, in-tool or link-out - confirmed via
- * research that the Tooling/Metadata API cannot actually delete a picklist value at all, only
- * deactivate one (which this tool already offers via the Active toggle). A real delete - optionally
- * migrating existing records to a replacement value - is a Setup-UI-only action that runs as an
- * async background job with an email notification on completion; nothing about that flow is
- * exposed through the API for this tool to drive, and a link-out to Setup's own field page (tried,
- * then removed) didn't work reliably either. Deactivating a value remains the supported way to stop
- * it from being selected going forward.
+ * getPicklistValues and savePicklistValues are called imperatively, so values are always current.
  * @alias InspectorNativePicklistManager
  * @extends LightningElement
  * @hideconstructor

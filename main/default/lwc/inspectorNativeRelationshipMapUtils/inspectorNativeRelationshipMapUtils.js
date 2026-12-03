@@ -1,17 +1,13 @@
 /**
- * Pure functions behind the Relationship Map tab: turns a getObjectInfo response into the two
- * lists the map renders as columns - "objects this object looks up to" (its own Reference fields)
- * and "objects that look up to this one" (its childRelationships). Both fields.*.referenceToInfos
- * and objectInfo.childRelationships are standard UI API shapes, already
- * relied on by this app's Schema Explorer and Create Records.
+ * Pure functions behind the Relationship Map tab: the parent list (reference fields) and child list
+ * (childRelationships) from a getObjectInfo response.
  */
 
 const REFERENCE_DATA_TYPE = 'Reference';
 
 /**
- * One row per (Reference field, target object) pair - a polymorphic field (e.g. OwnerId: User or
- * Group) yields one row per possible target, since each is a genuinely different relationship to
- * show on the map, not one row with an ambiguous combined label.
+ * One row per (reference field, target object) pair, so a polymorphic field (OwnerId: User or
+ * Group) gives one row per target.
  */
 export function buildParentRelationships(objectInfo) {
   const fields = objectInfo?.fields || {};
@@ -37,9 +33,7 @@ export function buildParentRelationships(objectInfo) {
 }
 
 /**
- * One row per child relationship. relationshipName can legitimately be blank for some system
- * relationships that aren't traversable in a SOQL subquery - shown as "(unnamed)" rather than
- * dropped, since the relationship itself (and its child object) is still real and worth showing.
+ * One row per child relationship. A blank relationshipName shows as "(unnamed)".
  */
 export function buildChildRelationships(objectInfo) {
   const relationships = objectInfo?.childRelationships || [];
@@ -55,10 +49,7 @@ export function buildChildRelationships(objectInfo) {
 }
 
 /**
- * Caps how many rows a map column actually renders - an object with dozens of child relationships
- * (Task/Event/Attachment-style polymorphic children are common on nearly everything) would
- * otherwise make the column unreadably long. Returns how many were hidden so the caller can show a
- * "+N more" note rather than silently truncating.
+ * The first maxCount rows, and how many were left out (for a "+N more" note).
  */
 export function limitRows(rows, maxCount) {
   return {

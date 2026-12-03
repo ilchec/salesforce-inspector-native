@@ -1,11 +1,9 @@
 @IsTest
 private class InspectorNativeDependencyAnalysisTest {
-    // Dispatches on the query text rather than a fixed response, since a single
-    // getFieldReferences/getObjectReferences call makes two sequential Tooling queries (resolve the
-    // CustomField/CustomObject Id, then query MetadataComponentDependency against it) - the
-    // standard, supported way to test Apex HTTP callouts without a real network call.
+    // Answers by query text: each call first resolves the component Id (FieldDefinition or
+    // EntityDefinition), then queries MetadataComponentDependency.
     private class DispatchingMock implements HttpCalloutMock {
-        String componentIdQueryResponseBody = '{"records":[{"Id":"00N000000000001AAA"}]}';
+        String componentIdQueryResponseBody = '{"records":[{"DurableId":"Account.00N000000000001"}]}';
         String dependencyQueryResponseBody =
             '{"records":[{"MetadataComponentName":"MyFlow","MetadataComponentType":"Flow"},{"MetadataComponentName":"MyApexClass","MetadataComponentType":"ApexClass"}]}';
 
@@ -18,8 +16,7 @@ private class InspectorNativeDependencyAnalysisTest {
         }
     }
 
-    // Bypasses the real Visualforce session-id bridge for tests - see InspectorNativeFieldCreatorTest
-    // for why cachedApiSessionId is @TestVisible specifically for this.
+    // Skips the Visualforce session page, which doesn't render in tests.
     private static void stubApiSessionId() {
         InspectorNativeDependencyAnalysis.cachedApiSessionId = 'test-session-id';
     }
@@ -47,7 +44,7 @@ private class InspectorNativeDependencyAnalysisTest {
     static void getFieldReferencesThrowsWhenTheFieldIsNotACustomField() {
         stubApiSessionId();
         DispatchingMock mock = new DispatchingMock();
-        mock.componentIdQueryResponseBody = '{"records":[]}';
+        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"Account.Industry"}]}';
         Test.setMock(HttpCalloutMock.class, mock);
 
         Boolean threw = false;
@@ -65,7 +62,9 @@ private class InspectorNativeDependencyAnalysisTest {
     @IsTest
     static void getObjectReferencesReturnsEveryReferencingComponent() {
         stubApiSessionId();
-        Test.setMock(HttpCalloutMock.class, new DispatchingMock());
+        DispatchingMock mock = new DispatchingMock();
+        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"01I000000000001"}]}';
+        Test.setMock(HttpCalloutMock.class, mock);
 
         Test.startTest();
         List<InspectorNativeDependencyAnalysis.ComponentReference> results = InspectorNativeDependencyAnalysis.getObjectReferences('My_Object__c');
@@ -78,7 +77,7 @@ private class InspectorNativeDependencyAnalysisTest {
     static void getObjectReferencesThrowsWhenTheObjectIsNotACustomObject() {
         stubApiSessionId();
         DispatchingMock mock = new DispatchingMock();
-        mock.componentIdQueryResponseBody = '{"records":[]}';
+        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"Account"}]}';
         Test.setMock(HttpCalloutMock.class, mock);
 
         Boolean threw = false;

@@ -5,11 +5,9 @@ const DRAG_OVER_CLASS = 'slds-theme_shade';
 const NONE_OPTION = { label: '— None —', value: '' };
 
 /**
- * Dialog for mapping CSV columns onto Salesforce fields before importing them. Fields whose API
- * name exactly matches a CSV header are pre-filled. Every field row offers two equivalent ways to
- * assign the rest: a combobox (keyboard/touch friendly), or dragging a CSV column chip onto the
- * field's drop zone (or back to the column pool to unmap it) - both read/write the same mapping
- * state, so they always stay in sync. Internal helper component, not intended for standalone use.
+ * Dialog for mapping CSV columns to fields before import. Matching headers are pre-filled. The rest
+ * can be assigned with a combobox per field or by dragging a column chip onto a field (or back to
+ * the pool to unmap); both edit the same mapping.
  * @alias InspectorNativeMapping
  * @extends LightningElement
  * @hideconstructor

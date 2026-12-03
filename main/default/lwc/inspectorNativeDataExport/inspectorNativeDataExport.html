@@ -223,6 +223,7 @@
     </div>
 
     <lightning-spinner lwc:if={isRunning} alternative-text="Running query" size="medium"></lightning-spinner>
+    <p lwc:if={loadStatus} class="slds-text-body_small slds-text-color_weak slds-m-top_small">{loadStatus}</p>
 
     <template lwc:if={hasResults}>
       <div class="results-header slds-m-top_medium">

@@ -5,15 +5,10 @@ import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
 
 /**
- * Schema Explorer tab: pick an object, browse every field it has - label, API name, type,
- * required/unique/external ID/createable/updateable, and what it references - in one searchable
- * table. Entirely UI API-driven (getObjectInfo, the same wire every other tab in this app already
- * uses for field metadata); the only Apex involved is the same InspectorNativeObjectPicker object
- * list every other picker in this app uses, here via its broader getQueryableObjects (this tool
- * has nothing to do with creating records, so createable-only would wrongly hide objects). Each
- * row's pencil icon opens that field's Setup detail page in a new tab - see
- * inspectorNativeSchemaExplorerUtils.buildFieldSetupUrl for why it's the plain-API-name URL form,
- * not the more robust DurableId-resolved one.
+ * Schema Explorer tab: every field of an object - label, API name, type, required, unique,
+ * external ID, createable, updateable, references - in one searchable table, from getObjectInfo.
+ * Objects come from InspectorNativeObjectPicker.getQueryableObjects. Each row's pencil opens the
+ * field's Setup page in a new tab.
  * @alias InspectorNativeSchemaExplorer
  * @extends LightningElement
  * @hideconstructor
@@ -108,8 +103,7 @@ export default class InspectorNativeSchemaExplorer extends NavigationMixin(Light
     this.searchTerm = event.target.value;
   }
 
-  // standard__webPage (rather than a typed PageReference) is the only option here - there's no
-  // dedicated NavigationMixin page type for "a specific field's Setup detail page".
+  // standard__webPage: there's no page reference type for a field's Setup page.
   handleEditFieldClick(event) {
     const fieldApiName = event.currentTarget.dataset.fieldApiName;
     this[NavigationMixin.Navigate]({

@@ -10,15 +10,8 @@ const ABOUT_NAV_NAME = 'about';
 // when it's not otherwise obvious whether the latest fix actually made it into a deploy.
 const APP_VERSION = '0.9.0';
 
-// One entry per toggleable tab - `developerName` matches a Salesforce_Inspector_Native_Tab__mdt
-// record's DeveloperName, `name` is this component's own internal nav/content-switch key,
-// `category` groups tabs into their own lightning-vertical-navigation-section (see navSections) -
-// a purely client-side, hardcoded grouping, not admin-configurable like Is_Enabled__c is, since the
-// ask here was "organize the nav logically", not "let admins reorganize it themselves".
-//
-// Schema Explorer, Relationship Map, and Org Chart are pure UI API/GraphQL, no new
-// Apex; FLS Matrix adds one narrow, callout-free Apex exception (InspectorNativeFlsMatrix) in the
-// same low-risk category as InspectorNativeFieldPermissions - see docs/ARCHITECTURE.md.
+// One entry per toggleable tab. developerName matches a Salesforce_Inspector_Native_Tab__mdt
+// record; name is the internal nav key; category picks the nav section (see navSections).
 const CATEGORY_DATA = 'Data';
 const CATEGORY_SCHEMA = 'Schema';
 const CATEGORY_USERS_SECURITY = 'Users & Security';
@@ -66,21 +59,15 @@ const TAB_CONFIG_QUERY = gql`
 `;
 
 /**
- * Shell for the Salesforce Inspector Native app: a vertical nav on the left, grouped into
- * Data / Schema / Users & Security / Org Info sections (see navSections) rather than one flat list -
- * spanning record data, object structure, and user/permission administration, a flat list had
- * become a mixture that was hard to scan. The active tab's content renders on the right. This shell
- * owns tab-visibility/selected-tab state - which tabs are enabled comes from
- * Salesforce_Inspector_Native_Tab__mdt (one record per tab, a plain Is_Enabled__c checkbox), read
- * via a GraphQL query so toggling a tab is a Setup-only change, no redeploy needed. A tab whose
- * record doesn't exist yet, or whose config failed to load, defaults to visible - a missing/failed
- * read should never silently hide a feature. Every tab ships enabled by default.
+ * Shell for the Salesforce Inspector Native app: a vertical nav on the left, grouped into Data,
+ * Schema, Users & Security, Org Info and Admin sections, with the active tab on the right.
  *
- * The "Tab Settings" nav item doesn't render its own settings UI - custom metadata records can
- * only really be edited through Setup anyway, so it just links there via NavigationMixin rather
- * than reinventing a form Setup already provides. "About", alongside it, is a plain static content
- * panel - what this app is, who it's for, and the running version (also shown at a glance below the
- * nav itself via appVersion, without needing to navigate at all).
+ * Which tabs show comes from Salesforce_Inspector_Native_Tab__mdt (one record per tab, Is_Enabled__c),
+ * read through GraphQL, so tabs are toggled in Setup without a deploy. A tab without a record, or
+ * when the settings fail to load, is shown.
+ *
+ * "Tab Settings" links to the custom metadata type in Setup. "About" is static text; the version
+ * also shows below the nav (appVersion).
  * @alias InspectorNativeApp
  * @extends LightningElement
  * @hideconstructor
@@ -132,8 +119,7 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
     })).filter((section) => section.items.length > 0);
   }
 
-  // Runs once config first loads (or fails to) - picks a sensible default tab rather than leaving
-  // the content area blank, and moves off a tab that turned out to be disabled.
+  // Once settings load (or fail), selects a default tab, or moves off a tab that is disabled.
   ensureSelectedTabIsVisible() {
     const isCurrentSelectionVisible = this.visibleNavItems.some((item) => item.name === this.selectedTab);
     if (this.selectedTab && isCurrentSelectionVisible) {

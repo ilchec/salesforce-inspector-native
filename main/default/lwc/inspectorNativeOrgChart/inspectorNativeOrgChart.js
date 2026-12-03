@@ -16,22 +16,13 @@ const SEARCH_RESULT_LIMIT = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Org Chart tab: browse the User ManagerId hierarchy - a "Reports To" node, the currently-centered
- * user, and their Direct Reports (with real cursor pagination, not a client-side cap - see
- * inspectorNativeOrgChartUtils' own doc comment) - the same one-hop-at-a-time, click-to-recenter
- * hub-and-spoke layout Relationship Map already established in this app, applied to people instead
- * of object schema. Opens on the current user by default; the search box jumps straight to anyone
- * else. Entirely GraphQL - no Apex at all, not even an object picker (User is the only object this
- * tab ever queries).
+ * Org Chart tab: browse the User ManagerId hierarchy - the manager, the centered user and their
+ * direct reports (paged) - clicking a person re-centers on them. Opens on the current user; search
+ * jumps to anyone else. GraphQL only.
  *
- * Inspired by (not a code port of) svierk/awesome-lwc-collection's orgChartViewer
- * (https://github.com/svierk/awesome-lwc-collection/tree/main/force-app/main/default/lwc/orgChartViewer,
- * MIT licensed) - that component renders an interactive, pannable/zoomable chart via a ~324 KB
- * third-party static resource (d3 + d3-flextree + d3-org-chart) loaded at runtime. This app's own
- * convention (see docs/ARCHITECTURE.md) is fully self-contained, no external scripts - so rather
- * than take on that dependency, this is a from-scratch reimplementation in the same spirit (search,
- * click-to-navigate a hierarchy) using this app's own established patterns instead. It doesn't
- * replicate the original's pan/zoom/expand-collapse canvas or PNG export.
+ * Inspired by svierk/awesome-lwc-collection's orgChartViewer (MIT,
+ * https://github.com/svierk/awesome-lwc-collection/tree/main/force-app/main/default/lwc/orgChartViewer),
+ * written from scratch without its d3 libraries; no pan/zoom canvas or PNG export.
  * @alias InspectorNativeOrgChart
  * @extends LightningElement
  * @hideconstructor
@@ -197,8 +188,7 @@ export default class InspectorNativeOrgChart extends LightningElement {
       const data = await this.runGraphqlQuery(buildUserSearchQuery(term, SEARCH_RESULT_LIMIT));
       this._searchResults = extractSearchResults(data);
     } catch (error) {
-      // A failed search just shows no results rather than surfacing an error banner - the user can
-      // keep typing, and the main chart (already loaded) is unaffected either way.
+      // A failed search shows no results; the chart is unaffected.
       this._searchResults = [];
     }
   }

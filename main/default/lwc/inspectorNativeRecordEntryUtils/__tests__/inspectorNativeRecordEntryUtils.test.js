@@ -334,6 +334,16 @@ describe('extractDeleteResults', () => {
     expect(row2).toEqual({ clientId: 2, success: false, errorMessage: 'ENTITY_IS_DELETED' });
   });
 
+  it('reads errors[].paths, as UI API returns it, and explains a sharing refusal', () => {
+    const result = {
+      data: { uiapi: { row_1: null } },
+      errors: [{ message: 'insufficient access rights on object id', paths: ['uiapi', 'row_1'] }]
+    };
+    const [row1] = extractDeleteResults(result, [rows[0]]);
+    expect(row1.success).toBe(false);
+    expect(row1.errorMessage).toMatch(/^You don't have permission to delete this record\./);
+  });
+
   it('falls back to a generic message when no matching error is found', () => {
     const result = { data: { uiapi: {} }, errors: [] };
     const [row1] = extractDeleteResults(result, [rows[0]]);

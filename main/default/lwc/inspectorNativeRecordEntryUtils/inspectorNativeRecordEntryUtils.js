@@ -12,9 +12,8 @@ function buildSectionColumns(section, objectInfo, picklistData) {
 }
 
 /**
- * Builds the section-grouped column definitions for the entry grid. Every row in the
- * grid shares the same columns (label, type, required, editable, options, ...), since new
- * records all use the same create-mode layout and field-level security.
+ * Builds the section-grouped column definitions for the entry grid from the create-mode layout.
+ * Every row shares the same columns.
  */
 export function buildColumnGroups(layout, objectInfo, picklistData) {
   const sections = layout?.sections ?? [];
@@ -27,8 +26,8 @@ export function buildColumnGroups(layout, objectInfo, picklistData) {
 }
 
 /**
- * Every field's apiName that's a constituent of a compound field (e.g. Salutation, FirstName,
- * LastName all belong to "Name"), keyed by that compound field's apiName.
+ * The constituent field API names of each compound field (e.g. Salutation, FirstName, LastName
+ * for Name), keyed by the compound field's API name.
  */
 function groupByCompoundFieldName(fields) {
   const byCompound = new Map();
@@ -42,12 +41,8 @@ function groupByCompoundFieldName(fields) {
 }
 
 /**
- * Orders apiNames for display, keeping every compound field's constituents adjacent (in
- * objectInfo's own field order, e.g. Salutation/FirstName/LastName) rather than scattering them
- * wherever their own individual label happens to sort - a plain alphabetical-by-label sort would
- * otherwise separate e.g. "First Name" and "Last Name" from "Salutation" once other fields' labels
- * fall between them. Each compound group is itself sorted into position alphabetically by the
- * compound field's own label (e.g. "Name"); standalone fields sort by their own label.
+ * Orders fields by label, keeping each compound field's constituents together in objectInfo order
+ * (e.g. Salutation, FirstName, LastName). A compound group sorts by the compound field's label.
  */
 function sortKeepingCompoundGroupsTogether(apiNames, fields) {
   const groupKeyOf = (apiName) => fields[apiName]?.compoundFieldName || apiName;
@@ -76,11 +71,7 @@ function buildFieldColumns(objectInfo, picklistData, apiNames) {
 }
 
 /**
- * Builds a single-group column list from every createable field on the object, ignoring the
- * layout entirely ("All Fields" mode) - for when the admin wants a minimal or unrestricted create
- * form rather than whatever the assigned layout happens to show. Fields the user can't set on
- * create (system/read-only fields like Id, SystemModstamp, ...) are excluded rather than shown
- * disabled, since they'd never be settable in this mode regardless of layout.
+ * "All Fields" mode: one group with every field createable by the user, ignoring the layout.
  */
 export function buildAllFieldsColumnGroups(objectInfo, picklistData) {
   const columns = buildFieldColumns(objectInfo, picklistData, Object.keys(objectInfo.fields || {}));
@@ -89,21 +80,15 @@ export function buildAllFieldsColumnGroups(objectInfo, picklistData) {
 }
 
 /**
- * Builds a single-group column list from every field that's genuinely required by the object
- * itself (apiRequired), ignoring the layout entirely ("Required Only" mode) - the minimal
- * possible create form, for when no layout gives exactly the small field set wanted (e.g. one
- * that was never assigned to any Record Type, so it can't be reached via getRecordCreateDefaults
- * at all - required fields are reachable regardless, since they come straight from objectInfo).
- * If a required field is one piece of a compound field (e.g. LastName, part of Name alongside
- * Salutation and FirstName), every sibling constituent is included too so the compound group
- * renders whole rather than showing just the one required piece in isolation.
+ * "Required Only" mode: one group with every field the object itself requires (apiRequired),
+ * ignoring the layout. When a required field is part of a compound field, its siblings are
+ * included so the compound group renders whole.
  */
 export function buildRequiredFieldsColumnGroups(objectInfo, picklistData) {
   const fields = objectInfo.fields || {};
   const requiredApiNames = Object.keys(fields).filter((apiName) => fields[apiName]?.required);
-  // In a Person Accounts org the UI API marks Account.Name (and FirstName/LastName) optional,
-  // since either Name or LastName will do - but a form with no name field at all can't create a
-  // usable record. If no name field is required, offer the plain Name field itself.
+  // With Person Accounts the UI API marks Account.Name and FirstName/LastName optional (either
+  // will do); when no name field is required, Name is shown so the record can be named.
   const nameFields = objectInfo.nameFields || [];
   const hasRequiredNameField = nameFields.some((apiName) => fields[apiName]?.required);
   const extraApiNames = !hasRequiredNameField && nameFields.includes('Name') && fields.Name?.createable ? ['Name'] : [];
@@ -115,8 +100,7 @@ export function buildRequiredFieldsColumnGroups(objectInfo, picklistData) {
     if (!compoundFieldName) return;
     (siblingsByCompound.get(compoundFieldName) || []).forEach((sibling) => apiNamesToShowSet.add(sibling));
   });
-  // Preserve objectInfo's own field order (sortKeepingCompoundGroupsTogether relies on it to keep
-  // compound constituents adjacent) rather than the Set's insertion order.
+  // objectInfo's field order, which sortKeepingCompoundGroupsTogether relies on.
   const apiNamesToShow = Object.keys(fields).filter((apiName) => apiNamesToShowSet.has(apiName));
 
   const columns = buildFieldColumns(objectInfo, picklistData, apiNamesToShow);
@@ -139,12 +123,9 @@ function buildRowFieldAssignments(columns, rowValues) {
 }
 
 /**
- * Builds a single GraphQL mutation that creates or updates every given row via an aliased
- * uiapi.{Object}Create/{Object}Update field per row, so a whole batch is submitted in one
- * request. A row is updated (against matchedIdByClientId's Id) if it was matched to an existing
- * record by resolveMatches/extractMatchedIds, otherwise it's created. Each alias is
- * "row_{clientId}", which GraphQL also uses as the error path segment, letting
- * extractSaveResults correlate failures back to their row.
+ * One GraphQL mutation for a batch: an aliased {Object}Create or {Object}Update per row. A row
+ * matched to an existing record (matchedIdByClientId) is updated, otherwise created. Aliases are
+ * "row_{clientId}", which extractSaveResults uses to match results and errors to rows.
  */
 export function buildUpsertMutation(objectApiName, columns, rows, matchedIdByClientId) {
   const rowMutations = rows
@@ -167,10 +148,8 @@ export function buildUpsertMutation(objectApiName, columns, rows, matchedIdByCli
 }
 
 /**
- * Correlates an upsert mutation result back to the submitted rows, using the "row_{clientId}"
- * alias as both the data key and the GraphQL error path segment. Each result is tagged with
- * whether it was a create or an update, per matchedIdByClientId (the same map buildUpsertMutation
- * was given), for the post-save results report.
+ * Matches an upsert mutation result back to the rows by their "row_{clientId}" alias, tagging each
+ * as a create or an update.
  */
 export function extractSaveResults(result, rows, matchedIdByClientId) {
   const data = result?.data?.uiapi ?? {};
@@ -180,22 +159,18 @@ export function extractSaveResults(result, rows, matchedIdByClientId) {
     const operation = matchedIdByClientId?.has(row.clientId) ? 'update' : 'create';
     const recordId = data[alias]?.Record?.Id;
     if (recordId) return { clientId: row.clientId, success: true, recordId, operation };
-    const matchedError = errors.find((err) => (err.path || []).includes(alias));
+    const matchedError = findRowError(errors, alias);
     return {
       clientId: row.clientId,
       success: false,
-      errorMessage: matchedError?.message ?? 'Unknown error saving this row',
+      errorMessage: rowErrorMessage(matchedError, 'edit') ?? 'Unknown error saving this row',
       operation
     };
   });
 }
 
 /**
- * Builds a single GraphQL mutation that deletes every given row via an aliased
- * uiapi.{Object}Delete field per row, so a whole batch is submitted in one request - same
- * multi-alias-per-request shape as buildUpsertMutation, just Delete instead of Create/Update.
- * Every row must already have a known existingRecordId (query mode's queried-record Id) - deleting
- * an unsaved, never-persisted row makes no sense and isn't attempted.
+ * One GraphQL mutation deleting a batch: an aliased {Object}Delete per row, by existingRecordId.
  */
 export function buildBulkDeleteMutation(objectApiName, rows) {
   const rowMutations = rows
@@ -211,8 +186,7 @@ export function buildBulkDeleteMutation(objectApiName, rows) {
 }
 
 /**
- * Correlates a bulk delete mutation result back to the submitted rows, using the same
- * "row_{clientId}" alias/error-path convention as extractSaveResults.
+ * Matches a bulk delete result back to the rows by their "row_{clientId}" alias.
  */
 export function extractDeleteResults(result, rows) {
   const data = result?.data?.uiapi ?? {};
@@ -221,9 +195,23 @@ export function extractDeleteResults(result, rows) {
     const alias = `row_${row.clientId}`;
     const deletedId = data[alias]?.Id;
     if (deletedId) return { clientId: row.clientId, success: true, recordId: deletedId };
-    const matchedError = errors.find((err) => (err.path || []).includes(alias));
-    return { clientId: row.clientId, success: false, errorMessage: matchedError?.message ?? 'Unknown error deleting this row' };
+    const matchedError = findRowError(errors, alias);
+    return { clientId: row.clientId, success: false, errorMessage: rowErrorMessage(matchedError, 'delete') ?? 'Unknown error deleting this row' };
   });
+}
+
+// UI API GraphQL reports the failing alias under "paths"; the GraphQL spec uses "path".
+function findRowError(errors, alias) {
+  return errors.find((err) => (err.paths || err.path || []).includes(alias));
+}
+
+// Sharing refusals arrive as the bare "insufficient access rights on object id".
+function rowErrorMessage(error, action) {
+  if (!error?.message) return undefined;
+  if (/insufficient access rights/i.test(error.message)) {
+    return `You don't have permission to ${action} this record. Usually only its owner, someone above them in the role hierarchy, or an admin can.`;
+  }
+  return error.message;
 }
 
 function buildRowMatchFilter(matchFieldApiNames, columns, row) {
@@ -236,12 +224,9 @@ function buildRowMatchFilter(matchFieldApiNames, columns, row) {
 }
 
 /**
- * Builds a GraphQL query that finds existing records whose selected match-key field(s) equal
- * any of the given rows' current values, so buildUpsertMutation can decide create vs update
- * per row. Only rows with a value for every match field are included (nothing to match a blank
- * against). Uses eq/and/or combinators only (the only where-clause operators with precedent
- * elsewhere in this codebase, e.g. graphqlDatatable's _buildWhereClause) - not "in", which has
- * no confirmed support.
+ * A GraphQL query for existing records whose match fields equal any row's values, so
+ * buildUpsertMutation can choose create or update per row. Rows missing a value for any match
+ * field are left out. Uses eq/and/or filters.
  */
 export function buildMatchQuery(objectApiName, matchFieldApiNames, columns, rows) {
   const matchableRows = rows.filter((row) => matchFieldApiNames.every((f) => row.values[f]));
@@ -268,9 +253,8 @@ export function buildMatchQuery(objectApiName, matchFieldApiNames, columns, rows
 }
 
 /**
- * Builds a clientId -> existing record Id map from a buildMatchQuery result, correlating each
- * returned record back to the rows that share its match-key value(s). If multiple existing
- * records share the same match-key value(s), the first one returned wins.
+ * clientId -> existing record Id, from a buildMatchQuery result. When several records share the
+ * same match values, the first one returned wins.
  */
 export function extractMatchedIds(result, objectApiName, matchFieldApiNames, rows) {
   const edges = result?.data?.uiapi?.query?.[objectApiName]?.edges ?? [];
@@ -291,11 +275,9 @@ export function extractMatchedIds(result, objectApiName, matchFieldApiNames, row
 }
 
 /**
- * Builds a GraphQL query for every active Record Type on the given object, so the caller can
- * decide whether a layout picker is needed (more than one) and, if a
- * layoutDeveloperName was supplied, resolve it to a recordTypeId (getRecordCreateDefaults takes
- * an Id, not a DeveloperName, and the UI API's own objectInfo.recordTypeInfos doesn't expose
- * DeveloperName - only Id and label - so this queries the RecordType object directly instead).
+ * A GraphQL query for the object's active record types, to decide whether the layout picker is
+ * needed and to resolve layoutDeveloperName to an Id (objectInfo.recordTypeInfos has no
+ * DeveloperName).
  */
 export function buildRecordTypeQuery(objectApiName) {
   return gql`
@@ -322,7 +304,7 @@ export function buildRecordTypeQuery(objectApiName) {
 }
 
 /**
- * Extracts { id, label, developerName } per active Record Type from a buildRecordTypeQuery result.
+ * { id, label, developerName } per active record type from a buildRecordTypeQuery result.
  */
 export function extractRecordTypes(result) {
   const edges = result?.data?.uiapi?.query?.RecordType?.edges ?? [];
@@ -334,13 +316,9 @@ export function extractRecordTypes(result) {
 }
 
 /**
- * Pure decision logic for what the caller should do once the active Record Types are
- * known: use a directly-given recordTypeId, switch to All Fields / Required Only / (explicitly)
- * Default Layout mode, resolve a layoutDeveloperName to a matching Record Type, or fall back to
- * showing the layout picker. Extracted from the component so this priority order is independently
- * testable without a wire adapter or DOM. recordTypeId takes priority over
- * showAllFields/requiredFieldsOnly/useDefaultLayout/layoutDeveloperName; those four are mutually
- * exclusive and checked in that order.
+ * Decides how to resolve the layout once the active record types are known. recordTypeId wins;
+ * then showAllFields, requiredFieldsOnly, useDefaultLayout and layoutDeveloperName, in that order;
+ * otherwise the layout picker.
  * @returns {{mode: 'direct'|'allFields'|'requiredOnly'|'picker', recordTypeId: string|null}}
  */
 export function resolveRecordTypeSelection({
@@ -354,10 +332,7 @@ export function resolveRecordTypeSelection({
   if (recordTypeId) return { mode: 'direct', recordTypeId };
   if (showAllFields) return { mode: 'allFields', recordTypeId: null };
   if (requiredFieldsOnly) return { mode: 'requiredOnly', recordTypeId: null };
-  // Unlike the other three explicit flags, "use the Default Layout" has no ID/value of its own to
-  // key off of - recordTypeId: null already means "Default Layout" once resolved, so this flag
-  // exists purely to let a caller skip the picker and land on that resolution directly, the same
-  // way clicking "Default Layout" in the picker itself does.
+  // recordTypeId null resolves to the default layout, as picking "Default Layout" does.
   if (useDefaultLayout) return { mode: 'direct', recordTypeId: null };
   const matched = layoutDeveloperName
     ? (availableRecordTypes || []).find((rt) => rt.developerName === layoutDeveloperName)
@@ -366,26 +341,20 @@ export function resolveRecordTypeSelection({
   return { mode: 'picker', recordTypeId: null };
 }
 
-/**
- * Filters column groups down to the given set of visible apiNames (column management / "hide
- * fields I don't need" - most useful in All Fields mode, where the column count can otherwise be
- * unwieldy). A falsy or empty hiddenApiNames leaves every column visible. Groups that end up with
- * no visible columns are dropped so their header row doesn't render either.
- */
 const OBJECT_API_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /**
- * Whether a string is safe to use as a Salesforce object API name when building GraphQL query/
- * mutation strings (buildRecordTypeQuery, buildUpsertMutation, buildMatchQuery all interpolate it
- * directly, unescaped). objectApiName can come straight from a URL parameter on the Page launcher
- * (lightning__UrlAddressable, so no Setup-side control over what's passed), so it must be checked
- * before it's ever used to build a query - rejecting anything but letters/digits/underscores rules
- * out quotes, braces, and whitespace that could otherwise alter the query's structure.
+ * Whether a string is a plain object API name. objectApiName goes unescaped into GraphQL strings
+ * and can come from a URL parameter, so only letters, digits and underscores are allowed.
  */
 export function isValidObjectApiName(objectApiName) {
   return typeof objectApiName === 'string' && OBJECT_API_NAME_PATTERN.test(objectApiName);
 }
 
+/**
+ * Drops hidden columns, and groups left with no visible columns. An empty hiddenApiNames keeps
+ * everything.
+ */
 export function filterVisibleColumnGroups(columnGroups, hiddenApiNames) {
   if (!hiddenApiNames || hiddenApiNames.size === 0) return columnGroups;
   return columnGroups

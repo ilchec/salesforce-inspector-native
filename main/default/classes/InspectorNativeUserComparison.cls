@@ -1,36 +1,16 @@
 /**
- * Reads what two Users are each currently assigned - Permission Sets, Permission Set Groups, Public
- * Group membership, and Queue membership - for the User Comparison tab. Read-only, `with sharing`,
- * no DML anywhere in this class - same low-risk tier as InspectorNativeOrgInfo/
- * InspectorNativeRecordAccess, no extra system permission needed beyond the app's own base
- * permission set.
+ * Reads what two users are assigned - permission sets, permission set groups, public groups and
+ * queues - for the User Comparison tab. Read-only. Basic user fields (Username, Profile, Role,
+ * Manager) are read by the LWC through GraphQL, not here.
  *
- * This repo has never queried PermissionSetAssignment or GroupMember via the UI API GraphQL wire
- * anywhere - only ever via plain Apex SOQL, in InspectorNativePermissionAssignment.cls (the tab this
- * one's search box borrows from). Rather than gamble on unverified GraphQL exposure for these two
- * setup/junction objects, this follows that same proven, already-working Apex/SOQL path. Basic User
- * fields (Username, Email, Profile, Role, Manager, ...) are NOT read here - those are already
- * reliably reachable via plain GraphQL (User is core UI API territory), so the LWC reads them
- * directly rather than duplicating that through Apex.
+ * A PermissionSetAssignment for a permission set group can also carry a PermissionSetId (the
+ * group's internal aggregate permission set). PermissionSetGroupId is checked first, so such a row
+ * is always counted as a group.
  *
- * A PermissionSetAssignment row for a Permission Set *Group* may also carry a PermissionSetId -
- * confirmed in this app's own InspectorNativePermissionAssignment.assignPermissionSetsAndGroups,
- * inserting one only ever sets PermissionSetGroupId explicitly, but the platform is known to
- * backfill PermissionSetId afterward, pointing at the group's own internal aggregate PermissionSet
- * rather than a real, independently assignable one. Checking PermissionSetGroupId first (before
- * ever looking at PermissionSet.Label) means that distinction doesn't matter either way - such a
- * row is always categorized as a group, never miscounted as a plain permission set the user
- * separately has.
+ * Every user also has an assignment to their profile's own permission set (IsOwnedByProfile =
+ * true). The profile is shown separately, so those rows are left out.
  *
- * Every user also has a PermissionSetAssignment to their profile's own internal permission set
- * (IsOwnedByProfile = true, labelled with a raw Id like "00e..."). The profile is already shown
- * separately, so those rows are filtered out rather than listed as a permission set.
- *
- * Unlike Picklist Manager/FLS Matrix (editors, which only ever offer Type = 'Regular' permission
- * sets - the only ones actually editable), this is a read-only reporting tool: every directly-
- * assigned permission set is included regardless of Type, Standard (package-provided) ones
- * included, since the point here is visibility into everything a user actually has, not what's
- * safe to edit.
+ * Every directly assigned permission set is listed regardless of Type, including Standard ones.
  */
 public with sharing class InspectorNativeUserComparison {
     public class UserAssignments {
@@ -46,8 +26,7 @@ public with sharing class InspectorNativeUserComparison {
         public List<String> queueNames;
     }
 
-    // Returned in (firstUserId, secondUserId) order - the same order the caller passed in - so the
-    // client never has to re-match results back to a user by Id.
+    // Returned in (firstUserId, secondUserId) order.
     @AuraEnabled(cacheable=true)
     public static List<UserAssignments> getUserAssignments(String firstUserId, String secondUserId) {
         Set<Id> userIds = new Set<Id>();

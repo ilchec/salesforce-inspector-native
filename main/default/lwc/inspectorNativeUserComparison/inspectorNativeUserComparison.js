@@ -15,24 +15,14 @@ import { LightningElement, wire } from 'lwc';
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * User Comparison tab: pick two users and see their Basic Settings, Profile & Role, Permission
- * Sets, Permission Set Groups, Public Group membership, and Queue membership side by side, grouped
- * by category. Identical items line up in the same row; items only one user has render with a gap
- * on the other side. A "Show All / Show Only Different" toggle controls the view - defaults to
- * different only.
+ * User Comparison tab: pick two users and compare basic settings, profile and role, permission
+ * sets, permission set groups, public groups and queues side by side. Items both users have share a
+ * row; "Show All / Show Only Different" toggles the view (different only by default).
  *
- * User search reuses InspectorNativePermissionAssignment.searchUsers (the same click-to-select
- * pattern already used by Record Access Inspector), not a new Apex method - two independent
- * instances of it, one per side, since this app has no existing "pick N of something" widget for
- * exactly 2 that isn't a full dual-listbox (overkill for a two-person comparison).
- *
- * Basic Settings/Profile & Role come from two separate, single-`eq`-match GraphQL queries (one per
- * selected user) via inspectorNativeUserComparisonUtils.buildUserComparisonQuery - see that file's
- * own doc comment for why two single queries rather than one `in`-filtered query, and for the
- * flagged-not-fully-certain Profile/UserRole relationship traversal. Permission Sets/Groups/Public
- * Groups/Queues come from InspectorNativeUserComparison.getUserAssignments (Apex, read-only) - this
- * repo has never queried PermissionSetAssignment/GroupMember via GraphQL, only ever via Apex SOQL, so
- * that's the proven path reused here rather than a fresh GraphQL-exposure gamble.
+ * Users are found with InspectorNativePermissionAssignment.searchUsers, one picker per side. Basic
+ * settings and profile/role come from one GraphQL query per user
+ * (inspectorNativeUserComparisonUtils.buildUserComparisonQuery); assignments come from
+ * InspectorNativeUserComparison.getUserAssignments.
  * @alias InspectorNativeUserComparison
  * @extends LightningElement
  * @hideconstructor
@@ -54,14 +44,8 @@ export default class InspectorNativeUserComparison extends LightningElement {
   _userAAssignments;
   _userBAssignments;
 
-  // Tracks which user Id each data source's currently-held result actually corresponds to, rather
-  // than a plain loaded boolean - a reactive @wire only re-invokes its callback when its own
-  // reactive param actually changes value, so e.g. changing User B alone never re-fires
-  // wiredUserA/wiredAssignments's userAId-driven half. A boolean flag reset on every selection
-  // change (the original, buggy approach) could get stuck false forever on the side that didn't
-  // change, leaving isLoadingComparison permanently true. Comparing "loaded for" against the
-  // current Id self-corrects: it's automatically "stale" the instant a relevant Id changes, and
-  // automatically "fresh" again the moment that specific wire actually delivers new data.
+  // The user Id each held result belongs to. A wire only fires when its own parameter changes, so
+  // comparing these with the selected Ids tells which side is still loading.
   _userALoadedForId;
   _userBLoadedForId;
   _assignmentsLoadedForUserAId;
@@ -172,12 +156,8 @@ export default class InspectorNativeUserComparison extends LightningElement {
     return this.hasBothUsersSelected && !this.isLoadingComparison;
   }
 
-  // Display-ready rowClass computed here (component layer), not in the pure filter/build utils -
-  // same split as every other *Utils/*component pair in this app (e.g. FLS Matrix's cellClass).
-  // isCheckboxCategory tells the template which cell shape a category's rows carry: the four
-  // set-based categories (Permission Sets/Groups, Public Groups, Queues) hold hasA/hasB booleans,
-  // rendered as checkboxes rather than repeating the row's own label as text a second and third
-  // time; the two field-based categories hold valueA/valueB text, rendered plainly.
+  // Adds rowClass for display. isCheckboxCategory: set-based categories (permission sets, groups,
+  // public groups, queues) show hasA/hasB as checkboxes; field-based ones show valueA/valueB text.
   get categories() {
     if (!this.hasComparison) {
       return [];
@@ -289,12 +269,8 @@ export default class InspectorNativeUserComparison extends LightningElement {
     this.resetComparisonState();
   }
 
-  // Only clears the error banner - comparison data/loaded-tracking for a side that didn't just
-  // change is left alone deliberately. isLoadingComparison/hasComparison already key off whether
-  // each held result's tracked Id still matches the currently selected Id, so a changed side
-  // reads as "loading" on its own the instant its Id changes, without needing to be zeroed out
-  // here first - and a side that didn't change keeps showing its still-valid data instead of an
-  // unnecessary reload.
+  // Only clears the error. A side whose user changed reads as loading from its Id mismatch; the
+  // other side keeps its data.
   resetComparisonState() {
     this.errorText = undefined;
   }

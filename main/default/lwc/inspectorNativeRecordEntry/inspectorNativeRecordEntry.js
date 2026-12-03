@@ -42,7 +42,9 @@ import { getRecordCreateDefaults } from 'lightning/uiRecordApi';
 import { api, LightningElement, wire } from 'lwc';
 
 const DEFAULT_INITIAL_ROW_COUNT = 1;
-const DEFAULT_MAX_ROWS = 200;
+const DEFAULT_MAX_ROWS = 10000;
+// Rows rendered at once; the rest are reached with the pager below the grid.
+const PAGE_SIZE = 100;
 const DEFAULT_BATCH_SIZE = 50;
 const UI_STATE_GRID = 'grid';
 const UI_STATE_MAPPING = 'mapping';
@@ -64,17 +66,13 @@ const VIEW_MODE_TABLE = 'table';
 const SUCCESS_STATUS_LABEL_BY_OPERATION = { create: 'Created', update: 'Updated', delete: 'Deleted' };
 
 /**
- * Object-agnostic inline surface for creating (or upserting, when match-key fields are selected)
- * many records of the same object at once. Field presence, grouping, required-ness, and
- * editability come from the object's create-mode page layout (respecting field-level security).
- * All reads/writes use the UI API GraphQL wire adapter - no Apex.
+ * Grid for creating many records of one object at once (or upserting, when match fields are
+ * chosen), and, in query mode, for viewing, editing and deleting queried records. Fields, grouping,
+ * required-ness and editability come from the object's create-mode layout and field-level
+ * security. All reads and writes use UI API GraphQL; no Apex.
  *
- * Unlike the `LightningModal`-based bulk create/upsert dialog this was originally forked from (see
- * the README's "Fully standalone" section), this is a plain inline
- * component: the caller sets `objectApiName` (and, to skip this component's own Record-Type-picker
- * screen, `recordTypeId`/`showAllFields`/`requiredFieldsOnly`) as ordinary `@api` props and renders
- * it directly in markup. It signals completion via `done`/`cancel` events instead of resolving a
- * Promise.
+ * The caller sets objectApiName (and optionally recordTypeId, showAllFields or requiredFieldsOnly
+ * to skip the layout picker) and listens for the done and cancel events.
  * @alias InspectorNativeRecordEntry
  * @extends LightningElement
  * @hideconstructor
@@ -87,47 +85,35 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   @api recordTypeId;
 
   /**
-   * Optional Record Type DeveloperName used to resolve a layout when the object has more than
-   * one active Record Type and recordTypeId wasn't given directly (e.g. set via a List View
-   * button's URL: ?c__layoutDeveloperName=...). Ignored if recordTypeId is set. If it doesn't
-   * match any active Record Type, the layout picker is shown instead. @type {string}
+   * Optional record type DeveloperName, used to pick a layout when the object has several active
+   * record types and recordTypeId isn't set (e.g. ?c__layoutDeveloperName=...). Without a match,
+   * the layout picker is shown. @type {string}
    */
   @api layoutDeveloperName;
 
   /**
-   * Skips the layout picker and goes straight to showing every createable field on the object,
-   * ignoring the assigned layout entirely (e.g. set via a List View button's URL:
-   * ?c__showAllFields=true). Takes priority over layoutDeveloperName but not recordTypeId.
-   * @type {boolean}
+   * Skips the layout picker and shows every createable field (e.g. ?c__showAllFields=true). Takes
+   * priority over layoutDeveloperName but not recordTypeId. @type {boolean}
    */
   @api showAllFields = false;
 
   /**
-   * Skips the layout picker and shows only fields that are genuinely required by the object
-   * itself, ignoring the assigned layout entirely (e.g. set via a List View button's URL:
-   * ?c__requiredFieldsOnly=true). The minimal possible create form - also the only way to reach
-   * required fields on a layout that was never assigned to any Record Type, since that layout
-   * can't be resolved via getRecordCreateDefaults at all. Takes priority over layoutDeveloperName
-   * but not recordTypeId or showAllFields. @type {boolean}
+   * Skips the layout picker and shows only fields the object itself requires
+   * (e.g. ?c__requiredFieldsOnly=true). Takes priority over layoutDeveloperName but not
+   * recordTypeId or showAllFields. @type {boolean}
    */
   @api requiredFieldsOnly = false;
 
   /**
-   * Skips the layout picker and uses the Default Layout directly (recordTypeId: null - whatever
-   * layout the org resolves for the running user with no Record Type specified), the same
-   * resolution picking "Default Layout" from the picker reaches, just without showing it. Takes
-   * priority over layoutDeveloperName but not recordTypeId/showAllFields/requiredFieldsOnly.
-   * @type {boolean}
+   * Skips the layout picker and uses the default layout (recordTypeId null). Takes priority over
+   * layoutDeveloperName but not recordTypeId, showAllFields or requiredFieldsOnly. @type {boolean}
    */
   @api useDefaultLayout = false;
 
   /**
-   * Query mode: instead of resolving a create-mode layout, seeds the grid with already-queried
-   * existing records (queryRecords) and builds columns directly from queryFieldApiNames - no
-   * layout, no Record-Type picker. Rows start pre-filled and untouched; only rows the user
-   * actually edits get saved, always as an update against that row's own known Id (see
-   * resolveMatches). Used by the Data Export & Query tab (inspectorNativeDataExport).
-   * @type {boolean}
+   * Query mode: the grid is seeded with queried records (queryRecords) and columns come from
+   * queryFieldApiNames - no layout or record type picker. Only edited rows are saved, as updates by
+   * their Id. Used by the Data Export & Query tab. @type {boolean}
    */
   @api queryMode = false;
 
@@ -138,13 +124,13 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
    *  mode. @type {Array} */
   @api queryRecords = [];
 
-  /** Number of blank rows shown when the modal first opens. @type {number} @default 1 */
+  /** Number of blank rows shown at start. @type {number} @default 1 */
   @api initialRowCount = DEFAULT_INITIAL_ROW_COUNT;
 
-  /** Maximum number of rows that can be added in one modal session. @type {number} @default 200 */
+  /** Maximum number of rows in the grid. @type {number} @default 10000 */
   @api maxRows = DEFAULT_MAX_ROWS;
 
-  /** Rows per GraphQL request when saving, to keep individual requests small. @type {number} @default 50 */
+  /** Rows per GraphQL request when saving. @type {number} @default 50 */
   @api batchSize = DEFAULT_BATCH_SIZE;
 
   isSaving = false;
@@ -179,25 +165,23 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   _hiddenColumnApiNames = new Set();
   _viewMode = VIEW_MODE_FIELD;
   _isEditMode = false;
+  _pageIndex = 0;
   _selectedClientIds = new Set();
 
   connectedCallback() {
-    // objectApiName is interpolated unescaped into every GraphQL query/mutation this component
-    // builds - reject anything that isn't a plain API name before it's ever used to build a query.
+    // objectApiName goes unescaped into every GraphQL query, so anything that isn't a plain API
+    // name is rejected first.
     if (!isValidObjectApiName(this.objectApiName)) {
       this.setError({ message: `"${this.objectApiName}" isn't a valid object API name.` });
       return;
     }
-    // Query mode has no layout/Record Type to resolve - wiredQueryModeObjectInfo (gated on
-    // queryModeObjectApiName) picks up from here reactively once objectApiName is valid.
+    // Query mode has no layout to resolve; wiredQueryModeObjectInfo takes over.
     if (this.queryMode) return;
     this.resolveRecordType();
   }
 
-  // Gates the create-defaults wire until resolveRecordType() has decided which recordTypeId to
-  // use (directly, via layoutDeveloperName, or via the layout picker) - otherwise it would fire
-  // immediately with the org's default record type, wasting a fetch (or worse, briefly showing
-  // the wrong layout) whenever a picker or a DeveloperName lookup is actually needed.
+  // Holds the create-defaults wire until resolveRecordType() has chosen a recordTypeId, so it
+  // doesn't fetch (and briefly show) the default record type's layout first.
   get wireObjectApiName() {
     return this._recordTypeResolved ? this.objectApiName : undefined;
   }
@@ -233,10 +217,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }
   }
 
-  // Query mode's own data-fetch path: no create context/layout involved, just the object's
-  // describe metadata (getObjectInfo, not getRecordCreateDefaults - that one is create-context-
-  // specific and requires a Record Type to resolve, neither of which apply to editing already-
-  // queried records). Gated on queryMode so it never fires outside query mode.
+  // Query mode loads only the object's describe (getObjectInfo); no create layout is involved.
   get queryModeObjectApiName() {
     return this.queryMode ? this.objectApiName : undefined;
   }
@@ -244,12 +225,9 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   @wire(getObjectInfo, { objectApiName: '$queryModeObjectApiName' })
   wiredQueryModeObjectInfo({ data, error }) {
     if (data) {
-      // Same shape getCreateContext() produces, so every other place that reads _layoutContext
-      // (isLoading, modalLabel, saveRowsInBatches, resolveMatches, ...) needs no query-mode-
-      // specific branching of its own.
-      // recordTypeId is the object's default record type (the master one when there are none) so
-      // the picklist-values wire fires - without it, picklist columns get no options and show
-      // "Select an Option" instead of the queried value.
+      // Same shape as getCreateContext(), so the rest of the component doesn't branch on mode.
+      // recordTypeId is the default record type so the picklist-values wire fires and picklist
+      // columns get their options.
       this._layoutContext = {
         record: null,
         objectApiName: this.objectApiName,
@@ -264,11 +242,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }
   }
 
-  // A queryFieldApiName containing "." is a relationship-traversal field (e.g. "Account.Name",
-  // flattened server-side by InspectorNativeSoqlRunner from SOQL dot notation) rather than a real
-  // field on this object's own objectInfo - it can't go through buildFieldModelForEdit (which looks
-  // the apiName up in objectInfo.fields and would just filter it out), so it gets its own always-
-  // read-only column model instead.
+  // A field with "." is a parent-relationship field (e.g. "Account.Name") that isn't in this
+  // object's objectInfo, so it gets a read-only column of its own.
   rebuildQueryColumns(objectInfo) {
     const columns = this.queryFieldApiNames
       .map((apiName) =>
@@ -287,12 +262,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   createRowFromQueryRecord(record) {
     const clientId = this._nextClientId;
     this._nextClientId += 1;
-    // touched: false - an unedited queried row is just for reference/browsing, not resubmitted;
-    // existingRecordId is what lets resolveMatches treat this as a known update, no match-fields
-    // lookup needed, once the row IS touched. originalValues is the pristine, never-mutated
-    // snapshot handleExitEditMode() reverts to when discarding unsaved edits - kept on the row
-    // itself (not a separate array) so it's automatically correct even after some rows are
-    // removed by a successful save; nothing needs to stay in sync with anything else.
+    // Unedited rows aren't saved. existingRecordId makes an edited row an update by Id.
+    // originalValues is what handleExitEditMode() reverts to when edits are discarded.
     return {
       clientId,
       values: { ...record },
@@ -303,9 +274,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     };
   }
 
-  // See inspectorNativeQueryBridge for how this bridges the reactive query wire to a
-  // Promise. Used for the Record Type lookup (on load), the per-batch match lookup (on save), and
-  // the match preview (see loadMatchPreview) - all run one at a time.
+  // See inspectorNativeQueryBridge. Used for the record type lookup, the per-batch match lookup and
+  // the match preview, one at a time.
   get pendingGraphqlQuery() {
     return this._pendingQuery;
   }
@@ -321,10 +291,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return promise;
   }
 
-  // Every launch shows the layout picker (Default Layout / each active Record Type / All Fields /
-  // Required Only) unless the caller already told us exactly what to use via recordTypeId,
-  // showAllFields, requiredFieldsOnly, or a layoutDeveloperName that actually matches an active
-  // Record Type. The priority order itself lives in resolveRecordTypeSelection (pure, testable).
+  // Shows the layout picker unless recordTypeId, showAllFields, requiredFieldsOnly or a matching
+  // layoutDeveloperName decides it; the order is in resolveRecordTypeSelection.
   async resolveRecordType() {
     const query = buildRecordTypeQuery(this.objectApiName);
     let recordTypes = [];
@@ -332,8 +300,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       const data = await this.runGraphqlQuery(query);
       recordTypes = extractRecordTypes({ data });
     } catch (error) {
-      // Don't block the whole modal on a secondary lookup failing - the picker still works with
-      // just the Default Layout / All Fields / Required Only options if this comes back empty.
+      // Not fatal: the picker still offers Default Layout, All Fields and Required Only.
       recordTypes = [];
     }
     this._availableRecordTypes = recordTypes;
@@ -371,10 +338,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this.finishRecordTypeResolution(null);
   }
 
-  // "Default Layout" represents recordTypeId: null/undefined, i.e. whatever layout the org
-  // resolves for the running user without picking a specific Record Type - the closest the UI
-  // API lets us get to a layout that isn't tied to any particular Record Type, since layouts
-  // can only be reached through a Record Type (or its absence), never fetched by name directly.
+  // "Default Layout" is recordTypeId null: the layout the org resolves for the user without a
+  // record type. Layouts can only be reached through a record type, not by name.
   get recordTypeOptions() {
     return [
       { label: 'Default Layout', value: DEFAULT_LAYOUT_OPTION_VALUE },
@@ -446,9 +411,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this.queryMode ? `${objectLabel} Query Results` : `Add or Update ${objectLabel} Records`;
   }
 
-  // hasError must short-circuit isLoading - otherwise a wire-level load failure (setError()
-  // without ever populating _layoutContext, e.g. wiredCreateDefaults' error branch) leaves the
-  // spinner running forever, since the error banner only renders in isLoading's lwc:else branch.
+  // An error ends loading, so a failed wire shows the error instead of an endless spinner.
   get isLoading() {
     return !this._layoutContext && !this.hasError && !this.isRecordTypePickerState;
   }
@@ -457,9 +420,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return Boolean(this.errorMessage);
   }
 
-  // Column management (F4): visible* getters apply the hidden-columns filter on top of the
-  // underlying full column set, so validation/save logic (which reads the un-filtered
-  // _flatColumns directly) is unaffected by what's merely hidden from view.
+  // visible* getters hide columns from view only; validation and save read _flatColumns.
   get columnGroups() {
     return filterVisibleColumnGroups(this._columnGroups, this._hiddenColumnApiNames);
   }
@@ -472,23 +433,17 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._flatColumns.map((column) => ({ ...column, required: this.effectiveRequired(column) }));
   }
 
-  // When ignoreLayoutRequired is on, a field can only block saving for being genuinely required
-  // by the object itself (apiRequired), not because this particular layout marked it required.
+  // With ignoreLayoutRequired, only fields the object itself requires block saving.
   effectiveRequired(column) {
     return this._ignoreLayoutRequired ? column.apiRequired : column.required;
   }
 
-  // View/Edit mode (query mode only - see isViewOnly): every field is forced non-editable while
-  // viewing, on top of whatever its own real editability already is, reusing the same disabled-
-  // rendering both Field View (inspectorNativeFormField already respects field.editable) and Table
-  // View (see the notEditable-driven disabled binding on its raw input) already have - no new
-  // display-only renderer needed.
+  // In view mode (query mode before Edit) every field is read-only.
   effectiveEditable(column) {
     return column.editable && !this.isViewOnly;
   }
 
-  // Query mode defaults to read-only to prevent accidental edits; Create mode has no such concept
-  // (every row is new/blank, there's nothing to "just view").
+  // Query mode starts read-only; create mode has nothing to view.
   get isViewOnly() {
     return this.queryMode && !this._isEditMode;
   }
@@ -509,26 +464,19 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }
   }
 
-  // Discards any unsaved edits, reverting every row still present to its own pristine
-  // originalValues snapshot (rows already successfully saved are gone from _rows by this point,
-  // per the existing save flow, so they're correctly never touched here). Rows with no
-  // originalValues (manually added via Add Row, never came from the query) are dropped entirely -
-  // view mode should show exactly what was queried, nothing more.
+  // Discards unsaved edits: rows revert to originalValues, and rows added with Add Row (no
+  // originalValues) are dropped.
   exitEditMode() {
     this._rows = this._rows
       .filter((row) => row.originalValues)
       .map((row) => ({ ...row, values: { ...row.originalValues }, touched: false, errorMessage: '' }));
     this._isEditMode = false;
     this._validationErrors = [];
-    // Selection is only actionable in Edit mode (see isDeleteSelectedDisabled) - clear it along
-    // with the rest of the discarded edit-mode state rather than leaving a stale selection behind
-    // for the next time Edit is turned back on.
+    // Selection is only used in Edit mode, so it is cleared too.
     this._selectedClientIds = new Set();
   }
 
-  // Query mode adds a leading row-selection checkbox column for bulk delete, on top of the
-  // existing row-action (remove) column - Create mode has no persisted records to delete, so it
-  // never gets this extra column.
+  // Query mode adds a row-selection column for bulk delete.
   get columnCountWithAction() {
     return this.visibleFlatColumns.length + (this.queryMode ? 2 : 1);
   }
@@ -550,9 +498,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._uiState === UI_STATE_COLUMN_PICKER;
   }
 
-  // Required columns are excluded from the hideable set entirely - hiding one would remove its
-  // input from the grid without removing the requirement, leaving no way to satisfy it (and
-  // reportValidity() only checks rendered fields, so it wouldn't even catch the omission).
+  // Required columns can't be hidden: their input would disappear but the requirement wouldn't,
+  // and reportValidity() only checks rendered fields.
   get columnVisibilityOptions() {
     return this._flatColumns
       .filter((column) => !this.effectiveRequired(column))
@@ -575,8 +522,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this._uiState = UI_STATE_GRID;
   }
 
-  // Scoped to the hideable (non-required) apiNames only, so a required column - which never
-  // appears as an option in the dual-listbox at all - can never end up in _hiddenColumnApiNames.
+  // Only hideable (non-required) columns can be added to _hiddenColumnApiNames.
   handleColumnVisibilityChange(event) {
     const visible = new Set(event.detail.value);
     const hideableApiNames = this.columnVisibilityOptions.map((option) => option.value);
@@ -587,9 +533,71 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this._hiddenColumnApiNames = new Set();
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this._rows.length / PAGE_SIZE));
+  }
+
+  get currentPageIndex() {
+    return Math.min(this._pageIndex, this.pageCount - 1);
+  }
+
+  get showPager() {
+    return this._rows.length > PAGE_SIZE;
+  }
+
+  get pageSummary() {
+    const start = this.currentPageIndex * PAGE_SIZE;
+    const end = Math.min(start + PAGE_SIZE, this._rows.length);
+    return `Rows ${(start + 1).toLocaleString()}-${end.toLocaleString()} of ${this._rows.length.toLocaleString()}`;
+  }
+
+  get isFirstPage() {
+    return this.currentPageIndex === 0;
+  }
+
+  get isLastPage() {
+    return this.currentPageIndex >= this.pageCount - 1;
+  }
+
+  handlePreviousPage() {
+    this._pageIndex = Math.max(0, this.currentPageIndex - 1);
+  }
+
+  handleNextPage() {
+    this._pageIndex = Math.min(this.pageCount - 1, this.currentPageIndex + 1);
+  }
+
+  // Object access from the UI API: without Edit or Delete on the object, the buttons are disabled
+  // with an explanation (accessNotice).
+  get objectLabel() {
+    // "User records", not the plural label: User's labelPlural is "People".
+    return `${this._layoutContext?.objectInfo?.label || this.objectApiName} records`;
+  }
+
+  get canEditRecords() {
+    return this._layoutContext?.objectInfo?.updateable !== false;
+  }
+
+  get canDeleteRecords() {
+    return this._layoutContext?.objectInfo?.deletable !== false;
+  }
+
+  get isEditToggleDisabled() {
+    return !this._isEditMode && !this.canEditRecords && !this.canDeleteRecords;
+  }
+
+  get accessNotice() {
+    if (!this.queryMode || !this._layoutContext?.objectInfo) return '';
+    const missing = [];
+    if (!this.canEditRecords) missing.push('edit');
+    if (!this.canDeleteRecords) missing.push('delete');
+    return missing.length ? `You don't have permission to ${missing.join(' or ')} ${this.objectLabel}. Ask your Salesforce admin if you need to.` : '';
+  }
+
   get rows() {
     const visibleApiNames = new Set(this.visibleFlatColumns.map((column) => column.apiName));
-    return this._rows.map((row) => ({
+    const start = this.currentPageIndex * PAGE_SIZE;
+    return this._rows.slice(start, start + PAGE_SIZE).map((row) => ({
       clientId: row.clientId,
       errorRowKey: `${row.clientId}-error`,
       errorMessage: row.errorMessage,
@@ -607,9 +615,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }));
   }
 
-  // Table View (dense, CSV-like raw editing) vs Field View (today's typed-per-field grid) - both
-  // render from this same rows/columnGroups data, just with different per-cell markup, so
-  // switching modes mid-edit can never lose or duplicate anything.
+  // Table View (raw text cells) and Field View (typed inputs) render the same rows and columns.
   get isFieldView() {
     return this._viewMode === VIEW_MODE_FIELD;
   }
@@ -642,10 +648,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this.isViewOnly;
   }
 
-  // Bulk delete (query mode only - see the queryMode-gated selection column in the markup):
-  // selection/delete are only actionable in Edit mode, same as the per-row remove icon above, and
-  // while another save/delete isn't already in flight (both mutate the same _rows/_saveResults
-  // state, so overlapping them isn't safe).
+  // Bulk delete (query mode): only in Edit mode, and not while a save or delete is running.
   get selectedRowCount() {
     return this._selectedClientIds.size;
   }
@@ -663,7 +666,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   }
 
   get isDeleteSelectedDisabled() {
-    return this.isRowSelectionDisabled || this.selectedRowCount === 0;
+    return this.isRowSelectionDisabled || this.selectedRowCount === 0 || !this.canDeleteRecords;
   }
 
   handleSelectAllToggle(event) {
@@ -705,8 +708,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._csvHeaders;
   }
 
-  // CSV mapping preview (F1): first few parsed data rows, shown next to the mapping UI so a
-  // column can be checked against real data instead of being mapped blind.
+  // The first parsed rows, shown next to the column mapping.
   get csvPreviewRows() {
     return this._csvRows.slice(0, CSV_PREVIEW_ROW_COUNT).map((row, rowIndex) => ({
       key: `preview-${rowIndex}`,
@@ -726,9 +728,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this.isSaving || this.isDeleting || this.touchedRowCount === 0;
   }
 
-  // isLoadingMatchPreview holds the query bridge's single slot (see loadMatchPreview) - letting
-  // Confirm Save fire while it's still in flight would race it for that slot and fail the whole
-  // save with a spurious "one at a time" error unrelated to the actual data.
+  // Save waits for the match preview: both use the query bridge's single slot.
   get isConfirmSaveDisabled() {
     return this.isSaving || this.isLoadingMatchPreview;
   }
@@ -795,9 +795,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }));
   }
 
-  // The results screen (UI_STATE_RESULTS) is shared between a save attempt (create/update) and a
-  // bulk delete - _saveResults is always reset to [] before either starts, so by the time this
-  // screen is showing anything, every entry in it is homogeneously one or the other.
+  // The results screen shows either a save or a delete; _saveResults is reset before each.
   get resultsHeading() {
     return this._saveResults.length && this._saveResults.every((result) => result.operation === 'delete') ? 'Delete results' : 'Save results';
   }
@@ -813,6 +811,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   handleAddRow() {
     if (this.isAddRowDisabled) return;
     this._rows = [...this._rows, this.createRow()];
+    this._pageIndex = this.pageCount - 1;
   }
 
   handleRemoveRow(event) {
@@ -825,9 +824,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this.downloadCsv(csv, `${this.objectApiName}_import_template.csv`);
   }
 
-  // Query mode's "Export CSV" - exports whatever's currently in the grid (including any unsaved
-  // edits), not tied to a save attempt the way handleExportResults is. Available regardless of
-  // View/Edit mode, since exporting is read-only and safe either way.
+  // Query mode's Export CSV: the grid as it is now, including unsaved edits.
   handleExportCurrentRows() {
     const csv = buildRowsCsv(this._flatColumns, this._rows);
     this.downloadCsv(csv, `${this.objectApiName}_query_results.csv`);
@@ -879,8 +876,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this._uiState = UI_STATE_GRID;
   }
 
-  // Paste-from-Excel (F2): reuses the exact same header/row shape and mapping screen as CSV
-  // import - only how the raw text gets parsed differs (tab-separated instead of semicolon).
+  // Paste from Excel: tab-separated text, then the same mapping screen as CSV import.
   handleOpenPaste() {
     this._uiState = UI_STATE_PASTE;
   }
@@ -959,9 +955,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     this.applyFieldValue(clientId, apiName, value);
   }
 
-  // Table View (raw text cells, no per-type Lightning input) - coerced through the same
-  // coerceCsvValue used for CSV/paste import, so a typed "true" or a loosely-formatted date
-  // behaves identically whether it came from an import or straight from a Table View cell.
+  // Table View cells go through coerceCsvValue, like CSV and pasted values.
   handleRawCellChange(event) {
     const clientId = Number(event.currentTarget.dataset.rowId);
     const apiName = event.currentTarget.dataset.apiName;
@@ -993,15 +987,14 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       const rowNumber = this._rows.indexOf(row) + 1;
       errors.push({
         key: `${clientId}-${fieldEl.field.apiName}`,
-        message: `Row ${rowNumber}: ${fieldEl.field.label} — ${fieldEl.getValidationMessage()}`
+        message: `Row ${rowNumber}: ${fieldEl.field.label} — ${fieldEl.getValidationMessage() || 'Enter a valid value.'}`
       });
     });
     return errors;
   }
 
-  // Table View has no rendered per-field elements to ask for native constraint validation (format
-  // checks like a malformed email aren't caught here), so this checks the one thing that matters
-  // model-side instead: a required, visible, editable column left blank on a touched row.
+  // Table View has no inputs to validate natively, so this only checks required, visible, editable
+  // columns left blank on touched rows.
   collectTableViewErrors() {
     const visibleApiNames = new Set(this.visibleFlatColumns.map((column) => column.apiName));
     const errors = [];
@@ -1022,10 +1015,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   }
 
   /**
-   * Validates every touched row's fields and builds a "Row N: Label — message" summary (shown
-   * next to Save), in addition to the existing inline per-field validation state. On failure,
-   * also raises a sticky (manually-dismissed) toast with the same summary so the user can copy
-   * it out before fixing the rows.
+   * Validates touched rows and builds a "Row N: Label - message" summary shown next to Save, plus
+   * a sticky toast with the same text.
    */
   reportValidity() {
     const errors = this.isTableView ? this.collectTableViewErrors() : this.collectFieldViewErrors();
@@ -1051,14 +1042,9 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     }
   }
 
-  // Match preview (F5): resolves matches for every touched row up front (the same lookup save
-  // uses per-batch) so the Save Options screen can show "N will create, M will update" before
-  // anything is actually submitted. Non-critical - if it fails, saving still works normally, it
-  // just won't show counts; the real match resolution happens again (and can fail loudly) at save.
-  //
-  // Not reentrant by design: if one is already running (e.g. Back then Save again before a
-  // multi-batch preview finished), a second call is a no-op rather than overlapping it - both
-  // would share the single-slot query bridge and race for it otherwise.
+  // Resolves matches for every touched row so Save Options can show "N will create, M will
+  // update". If it fails, saving still works. A second call while one runs does nothing: both would
+  // need the query bridge's single slot.
   async loadMatchPreview() {
     if (this.isLoadingMatchPreview) return;
     this.isLoadingMatchPreview = true;
@@ -1100,9 +1086,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       this.setError(error);
     } finally {
       this.isSaving = false;
-      // Show whatever was actually attempted, even after an error - a batch that already
-      // completed before a later one threw is real, committed server-side state, not something
-      // to hide. Only fall back to the grid untouched if nothing was attempted at all.
+      // Results show whatever was attempted, including batches saved before an error.
       if (this._saveResults.length > 0) {
         this._uiState = UI_STATE_RESULTS;
       }
@@ -1118,26 +1102,20 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       // eslint-disable-next-line no-await-in-loop
       const result = await executeMutation({ query: mutation });
       const batchResults = extractSaveResults(result, batch, matchedIdByClientId);
-      // Applied immediately, per batch, rather than accumulated and only applied once every
-      // batch finishes - so if a later batch throws (network error, timeout, ...), the rows this
-      // batch already saved are reflected in _rows/_saveResults instead of silently vanishing
-      // (which previously left them "touched" in the grid, risking a duplicate create on retry).
+      // Applied per batch, so rows already saved stay out of the grid if a later batch fails
+      // (and can't be created twice on retry).
       this.applyBatchResults(batchResults, rowNumberByClientId, valuesByClientId);
       if (this._saveMode === SAVE_MODE_ALL_OR_NOTHING && batchResults.some((r) => !r.success)) {
-        // Each row is an independent DML operation under the hood - a mid-batch failure can't be
-        // rolled back without a transactional API (Composite Graph/Apex), which this component
-        // deliberately avoids. The best we can honor is to stop attempting further rows and be
-        // explicit in the results report about what was already committed.
+        // Rows are saved individually and can't be rolled back, so All or nothing stops at the
+        // first failure and the report says what was already saved.
         this._allOrNothingIncomplete = true;
         break;
       }
     }
   }
 
-  // A row's own known existingRecordId (query mode) always wins over a match-fields lookup - it's
-  // authoritative, not a guess. The lookup only runs for rows that don't already have one, so in
-  // query mode (every row has a known Id) it's naturally skipped entirely - no query-mode-specific
-  // branching needed here beyond that.
+  // A row's existingRecordId (query mode) wins over a match-field lookup; the lookup only runs for
+  // rows without one.
   async resolveMatches(batch) {
     const matchedIdByClientId = new Map(
       batch.filter((row) => row.existingRecordId).map((row) => [row.clientId, row.existingRecordId])
@@ -1176,12 +1154,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     ];
   }
 
-  // Joins whatever the object's own name field(s) are (Account: Name; Contact/Lead: FirstName +
-  // LastName; and so on - objectInfo.nameFields is the platform's own list of which fields those
-  // are, so this doesn't need to special-case any particular object) from the values actually
-  // submitted for this row. Blank if the object has no name fields, or none of them were part of
-  // the layout shown - same "don't show something misleading" spirit as everywhere else in this
-  // component.
+  // The row's name from the object's name fields (objectInfo.nameFields), e.g. FirstName +
+  // LastName on Contact. Blank when none were in the row.
   getRecordDisplayName(values) {
     const nameFields = this._layoutContext?.objectInfo?.nameFields ?? [];
     return nameFields
@@ -1191,10 +1165,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       .trim();
   }
 
-  // Bulk delete: a real, immediate, irreversible write against the org (unlike the per-row remove
-  // icon, which only ever touches the local grid) - gated behind an explicit confirmation dialog
-  // before anything is sent, on top of the Edit-mode-only gating isDeleteSelectedDisabled already
-  // applies.
+  // Deletes the selected records after a confirmation dialog.
   async handleDeleteSelectedClick() {
     if (this.isDeleteSelectedDisabled) return;
     const count = this.selectedRowCount;

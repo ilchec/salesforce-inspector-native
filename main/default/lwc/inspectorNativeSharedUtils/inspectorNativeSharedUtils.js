@@ -8,7 +8,9 @@ const DATA_TYPE_TO_INPUT_TYPE = {
   Email: 'email',
   EncryptedString: 'password',
   Phone: 'tel',
-  Url: 'url',
+  // Salesforce stores URL fields as plain text ("example.com" is valid), but a type="url" input
+  // rejects anything without a scheme, so URL fields use a text input.
+  Url: 'text',
   Int: 'number',
   Double: 'number',
   Long: 'number',
@@ -94,13 +96,9 @@ function getNumberStep(fieldInfo) {
 }
 
 /**
- * Picks the target object for a reference field's record-picker. Most reference fields have a
- * single referenceToInfos entry, but polymorphic ones (e.g. OwnerId: User or Group) list more
- * than one - and the UI API doesn't guarantee that array's order is stable across separate
- * fetches. Blindly taking index 0 means the guessed type can flip between calls (e.g. on a page
- * reload) while the field's actual value doesn't change, leaving the record-picker unable to
- * resolve a display name for an otherwise-valid Id ("Unknown"). User is preferred since that's
- * what Owner-like fields resolve to in practice.
+ * The target object for a reference field's record picker. Polymorphic fields (OwnerId: User or
+ * Group) list several targets in no guaranteed order, so User is preferred when present; otherwise
+ * the first.
  */
 function pickReferenceObjectApiName(referenceToInfos) {
   if (!referenceToInfos?.length) return null;
@@ -136,9 +134,8 @@ function buildSingleFieldModel(apiName, label, required, editable, objectInfo, f
 }
 
 /**
- * Builds a single field's UI model directly from objectInfo (no layout item involved), for
- * "show all fields regardless of layout" modes. required/editable come straight from the field's
- * own API-level required/createable flags, since there's no layout override to consider.
+ * A field's UI model from objectInfo alone (no layout), for the All Fields and Required Only modes.
+ * required and editable come from the field's own required and createable flags.
  */
 export function buildFieldModelFromFieldInfo(apiName, objectInfo, formValues, picklistData) {
   const fieldInfo = objectInfo.fields[apiName];
@@ -147,11 +144,8 @@ export function buildFieldModelFromFieldInfo(apiName, objectInfo, formValues, pi
 }
 
 /**
- * Same as buildFieldModelFromFieldInfo, but for editing an *existing* record rather than creating
- * a new one: editable comes from the field's updateable flag, not createable - some fields are one
- * but not the other (e.g. a field only settable at creation, or only after). No layout item is
- * involved here either, since a queried/edited record's field list comes from whatever was
- * queried, not a layout.
+ * Like buildFieldModelFromFieldInfo, for editing an existing record: editable comes from
+ * updateable instead of createable.
  */
 export function buildFieldModelForEdit(apiName, objectInfo, formValues, picklistData) {
   const fieldInfo = objectInfo.fields[apiName];
@@ -160,11 +154,9 @@ export function buildFieldModelForEdit(apiName, objectInfo, formValues, picklist
 }
 
 /**
- * Builds the field UI model(s) (label, required, editable, type, options, ...) for a single
- * layout item, respecting field-level security (missing/inaccessible fields yield no model) and
- * create/update editability. Most items wrap exactly one field, but compound fields - e.g. the
- * Lead/Contact Name item - list each underlying field (Salutation, FirstName, LastName) as its
- * own layoutComponent, so one layout item can yield several field models.
+ * The field UI models (label, required, editable, type, options, ...) for one layout item,
+ * respecting field-level security (inaccessible fields give no model) and create/update
+ * editability. A compound item such as Name gives one model per underlying field.
  */
 export function buildFieldModels(layoutItem, objectInfo, formValues, picklistData, isCreateMode) {
   const components = (layoutItem.layoutComponents || []).filter((c) => c.componentType === 'Field');
@@ -196,15 +188,8 @@ export function buildFieldModels(layoutItem, objectInfo, formValues, picklistDat
 }
 
 /**
- * Builds a read-only column model for a relationship-traversal field queried via SOQL dot notation
- * (e.g. "Account.Name") - not a real field on this object's own objectInfo.fields, so it can't go
- * through buildFieldModelForEdit. Always non-editable: there's no update mutation path back to a
- * related record's field through this object's own row, so it's rendered as a plain read-only text
- * field regardless of what the related field's real type is - good enough for display, which is all
- * a traversed field can ever be here. Label is just the dotted apiName itself (e.g. "Account.Name")
- * rather than a resolved field label - the related object's own field labels aren't reliably
- * knowable client-side without fetching that object's objectInfo too, and this is clear enough for
- * an admin tool.
+ * A read-only column model for a parent-relationship field from SOQL (e.g. "Account.Name"), which
+ * isn't in this object's objectInfo. Shown as plain text, labelled with the dotted API name.
  */
 export function buildRelationshipFieldModel(apiName) {
   return {

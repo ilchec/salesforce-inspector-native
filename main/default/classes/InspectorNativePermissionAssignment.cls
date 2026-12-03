@@ -1,19 +1,12 @@
 /**
- * Bulk-assigns Permission Sets, Permission Set Groups, and Public Groups to a set of users, for the
- * Permissions and Groups tab. All three targets are plain, standard Apex - PermissionSetAssignment
- * (which takes either PermissionSetId or PermissionSetGroupId, GA since Spring '20) and GroupMember
- * are both normal queryable/DML-insertable objects, no callout needed - unlike InspectorNativeFieldCreator's
- * field creation, which has to go through the Tooling API.
+ * Bulk-assigns permission sets, permission set groups and public groups to users, for the
+ * Permissions and Groups tab, with PermissionSetAssignment (PermissionSetId or
+ * PermissionSetGroupId) and GroupMember DML.
  *
- * GroupMember has no expiration field at all, so Public Group membership is permanent by platform
- * design - only Permission Set / Permission Set Group assignments (via PermissionSetAssignment)
- * support an expiration date.
+ * Only permission set and group assignments can expire; GroupMember has no expiration field.
  *
- * Re-running an assignment for a user who already has a given Permission Set/Group updates that
- * existing assignment's ExpirationDate rather than erroring or being silently skipped - this makes
- * the tab useful for bulk-extending/changing expirations later, not just first-time grants. Public
- * Group membership has no such update path (nothing to update) - an existing membership is just
- * reported back as already in place.
+ * Assigning something a user already has updates that assignment's ExpirationDate. An existing
+ * public group membership is reported as already in place.
  */
 public with sharing class InspectorNativePermissionAssignment {
     public class AssignableItem {
@@ -25,10 +18,8 @@ public with sharing class InspectorNativePermissionAssignment {
         public String type; // 'PermissionSet' | 'PermissionSetGroup' | 'PublicGroup'
     }
 
-    // IsOwnedByProfile = false excludes the auto-generated permission sets Salesforce creates one
-    // per Profile - not meaningful to assign directly, same exclusion InspectorNativeFieldPermissions
-    // already uses. Type = 'Regular' on Group scopes results to actual Public Groups, excluding
-    // Queues/Roles/RoleAndSubordinates and other internal Group types that share the same object.
+    // Excludes profile-owned permission sets. Group Type = 'Regular' means public groups only, not
+    // queues, roles or other internal group types.
     @AuraEnabled(cacheable=true)
     public static List<AssignableItem> getAssignableItems() {
         List<AssignableItem> items = new List<AssignableItem>();
@@ -63,8 +54,7 @@ public with sharing class InspectorNativePermissionAssignment {
         public String email;
     }
 
-    // Not cacheable - the search term varies per call. Requires 2+ characters so a blank/near-blank
-    // search box doesn't trigger a scan across every active user in the org.
+    // Needs 2+ characters, so an empty search box doesn't scan every active user.
     @AuraEnabled
     public static List<UserOption> searchUsers(String searchTerm) {
         List<UserOption> options = new List<UserOption>();
@@ -102,9 +92,8 @@ public with sharing class InspectorNativePermissionAssignment {
         public String message;
     }
 
-    // A user/target pair not yet turned into an AssignmentResult - carries the built SObject (for
-    // pairs that need an insert/update) through to the DML call, so Database.SaveResult rows (which
-    // come back positionally) can be matched back to the right user/target labels afterward.
+    // A user/target pair waiting for DML. Database.SaveResult rows come back in order, so this
+    // matches each result back to its user and target.
     private class PendingAssignment {
         Id userId;
         Id targetId;
@@ -128,6 +117,9 @@ public with sharing class InspectorNativePermissionAssignment {
         Set<Id> permissionSetIdSet = toIdSet(permissionSetIds);
         Set<Id> permissionSetGroupIdSet = toIdSet(permissionSetGroupIds);
         Set<Id> publicGroupIdSet = toIdSet(publicGroupIds);
+        if (!permissionSetIdSet.isEmpty() || !permissionSetGroupIdSet.isEmpty()) {
+            InspectorNativeAccess.require('AssignPermissionSets', 'Assigning permission sets');
+        }
 
         Map<Id, String> labelByTargetId = new Map<Id, String>();
         if (!permissionSetIdSet.isEmpty()) {
@@ -330,9 +322,8 @@ public with sharing class InspectorNativePermissionAssignment {
         return String.valueOf(userId) + '|' + String.valueOf(targetId);
     }
 
-    // The loop variable here deliberately isn't named "id" - Apex identifiers are case-insensitive,
-    // so a local "id" shadows the "Id" type within this scope and breaks the Id.valueOf(...) call
-    // below (resolves as a static-from-instance-context error instead).
+    // The loop variable isn't named "id": identifiers are case-insensitive, so "id" would shadow the
+    // Id type and break Id.valueOf().
     private static Set<Id> toIdSet(List<String> ids) {
         Set<Id> idSet = new Set<Id>();
         if (ids != null) {

@@ -1,8 +1,7 @@
 import { LightningElement } from 'lwc';
 
 /**
- * Shell for the Limits and Licenses tab - just the inner tabset chrome. Same "owns no state"
- * convention as inspectorNativeApp: each sub-tab (Limits, Licenses) fetches and owns its own data.
+ * Limits and Licenses tab: a tabset; each sub-tab loads its own data.
  * @alias InspectorNativeLimitsAndLicenses
  * @extends LightningElement
  * @hideconstructor

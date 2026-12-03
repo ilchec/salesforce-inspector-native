@@ -125,8 +125,7 @@ private class InspectorNativeUserComparisonTest {
         System.assertEquals(0, results[0].permissionSetGroupLabels.size());
         System.assertEquals(0, results[0].publicGroupNames.size());
         System.assertEquals(0, results[0].queueNames.size());
-        // The second slot corresponds to a blank secondUserId - still a well-formed, empty result,
-        // never null, so the client never has to null-check before reading its list fields.
+        // A blank user Id still gets an empty result, never null.
         System.assertEquals(0, results[1].permissionSetLabels.size());
     }
 

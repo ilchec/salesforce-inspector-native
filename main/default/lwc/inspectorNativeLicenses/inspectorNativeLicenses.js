@@ -2,10 +2,8 @@ import getLicenseUsage from '@salesforce/apex/InspectorNativeOrgInfo.getLicenseU
 import { LightningElement } from 'lwc';
 
 /**
- * Licenses sub-tab of Limits and Licenses: User License and Permission Set License usage, mirroring
- * Company Information's own licensing sections, as bars. Calls InspectorNativeOrgInfo's
- * getLicenseUsage() imperatively (not a cacheable wire) on load and on Refresh, so the counts always
- * reflect current state - see that class's doc comment for why.
+ * Licenses sub-tab of Limits and Licenses: user license and permission set license usage as bars,
+ * from InspectorNativeOrgInfo.getLicenseUsage, loaded on open and on Refresh.
  * @alias InspectorNativeLicenses
  * @extends LightningElement
  * @hideconstructor

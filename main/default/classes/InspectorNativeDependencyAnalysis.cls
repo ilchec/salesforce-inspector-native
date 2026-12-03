@@ -1,25 +1,13 @@
 /**
- * "What references this field/object" for the Impact Analysis tab, via the Tooling API's Dependency
- * API (MetadataComponentDependency). Read-only - no DML anywhere in this class - but still needs the
- * same Tooling API HTTP callout shape as InspectorNativeFieldCreator/InspectorNativePicklistManager
- * (own-domain HttpRequest, InspectorNativeSessionId session bridge, no Remote Site Setting needed),
- * confirmed via research before writing this: MetadataComponentDependency is not queryable through
- * plain Apex SOQL at all - it only exists via the Tooling API's own REST query endpoint. Call this
- * out plainly wherever this class's risk tier is described (README, permission set commentary) -
- * it's read-only, but not the same zero-callout risk tier as InspectorNativeOrgInfo/
- * InspectorNativeRecordAccess.
+ * Impact Analysis: what references a custom field or object, from the Tooling API's
+ * MetadataComponentDependency (REST query on the org's own domain, session from the
+ * InspectorNativeSessionId page; this object isn't available in Apex SOQL). Read-only.
  *
- * Scoped to custom fields and custom objects only (CustomField/CustomObject Tooling objects) - same
- * reasoning as InspectorNativePicklistManager's own scope note: a standard field/object doesn't have
- * a CustomField/CustomObject record to resolve a Tooling component Id from at all, and would need a
- * different lookup (FieldDefinition/EntityDefinition, with a less consistently-documented DurableId
- * format) - a plausible future addition, not part of this pass.
+ * Custom fields and objects only: the Dependency API keys on their 00N.../01I... Ids, which come
+ * from FieldDefinition/EntityDefinition DurableId (see queryDurableId).
  *
- * Coverage is real but incomplete, confirmed via research: capped at 2,000 dependency rows per query
- * (LIMIT applied explicitly below, so a capped result is a deliberate, visible boundary rather than a
- * silent truncation), Reports are not included at all, and Flow references are shallower than Apex/
- * formula-field references. Every result from this class should be presented as "what was found,"
- * never as an exhaustive guarantee that nothing else depends on a given field/object.
+ * Results are what the Dependency API knows, not a guarantee: at most 2,000 rows, no reports, and
+ * Flow references are less complete than Apex and formula references.
  */
 public with sharing class InspectorNativeDependencyAnalysis {
     private static final String API_VERSION = '67.0';
@@ -33,12 +21,13 @@ public with sharing class InspectorNativeDependencyAnalysis {
 
     @AuraEnabled
     public static List<ComponentReference> getFieldReferences(String objectApiName, String fieldApiName) {
-        String developerName = fieldApiName.endsWith('__c') ? fieldApiName.removeEnd('__c') : fieldApiName;
-        String customFieldId = queryComponentId(
-            'CustomField',
-            'TableEnumOrId = \'' + String.escapeSingleQuotes(objectApiName) + '\' AND DeveloperName = \'' + String.escapeSingleQuotes(developerName) + '\''
-        );
-        if (customFieldId == null) {
+        InspectorNativeAccess.require('ViewSetup', 'Impact Analysis');
+        // DurableId is "<object>.<field id>": "Account.00N..." or "01I....00N..." on a custom object.
+        String customFieldId = queryDurableId(
+            'SELECT DurableId FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = \''
+                + String.escapeSingleQuotes(objectApiName) + '\' AND QualifiedApiName = \'' + String.escapeSingleQuotes(fieldApiName) + '\''
+        ).substringAfterLast('.');
+        if (!customFieldId.startsWith('00N')) {
             throw new AuraHandledException(
                 'Could not find a custom field definition for ' + objectApiName + '.' + fieldApiName
                     + ' via the Tooling API - only custom fields are supported here.'
@@ -49,9 +38,12 @@ public with sharing class InspectorNativeDependencyAnalysis {
 
     @AuraEnabled
     public static List<ComponentReference> getObjectReferences(String objectApiName) {
-        String developerName = objectApiName.endsWith('__c') ? objectApiName.removeEnd('__c') : objectApiName;
-        String customObjectId = queryComponentId('CustomObject', 'DeveloperName = \'' + String.escapeSingleQuotes(developerName) + '\'');
-        if (customObjectId == null) {
+        InspectorNativeAccess.require('ViewSetup', 'Impact Analysis');
+        // A custom object's DurableId is its 01I... Id; a standard object's is its name.
+        String customObjectId = queryDurableId(
+            'SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName = \'' + String.escapeSingleQuotes(objectApiName) + '\''
+        );
+        if (!customObjectId.startsWith('01I')) {
             throw new AuraHandledException(
                 'Could not find a custom object definition for ' + objectApiName + ' via the Tooling API - only custom objects are supported here.'
             );
@@ -59,18 +51,21 @@ public with sharing class InspectorNativeDependencyAnalysis {
         return queryDependencies(customObjectId);
     }
 
-    private static String queryComponentId(String toolingObjectName, String whereClause) {
-        Map<String, Object> parsed = runToolingQuery('SELECT Id FROM ' + toolingObjectName + ' WHERE ' + whereClause);
+    // FieldDefinition/EntityDefinition, not the CustomField/CustomObject Tooling objects: those two
+    // are hidden from anyone without View All Data or Modify All Data, which a delegated admin
+    // usually lacks. FieldDefinition/EntityDefinition only need View Setup.
+    private static String queryDurableId(String soql) {
+        Map<String, Object> parsed = runToolingQuery(soql);
         List<Object> records = (List<Object>) parsed.get('records');
         if (records == null || records.isEmpty()) {
-            return null;
+            return '';
         }
-        return (String) ((Map<String, Object>) records[0]).get('Id');
+        Object durableId = ((Map<String, Object>) records[0]).get('DurableId');
+        return durableId == null ? '' : (String) durableId;
     }
 
-    // 2,000 is the Dependency API's own documented per-query cap - applied explicitly here so a
-    // capped result is a deliberate, visible boundary (the client can say "at least 2,000 shown")
-    // rather than something that just happens to stop at some implicit limit.
+    // 2,000 is the Dependency API's per-query cap, applied explicitly so the client can say when
+    // it was reached.
     private static List<ComponentReference> queryDependencies(String refMetadataComponentId) {
         String soql = 'SELECT MetadataComponentName, MetadataComponentType FROM MetadataComponentDependency WHERE RefMetadataComponentId = \''
             + String.escapeSingleQuotes(refMetadataComponentId) + '\' ORDER BY MetadataComponentType, MetadataComponentName LIMIT 2000';
@@ -104,8 +99,8 @@ public with sharing class InspectorNativeDependencyAnalysis {
         return (Map<String, Object>) JSON.deserializeUntyped(response.getBody());
     }
 
-    // Cached per-transaction - see InspectorNativeFieldCreator's doc comment for why this isn't
-    // UserInfo.getSessionId().
+    // Cached per transaction. Rendered from the InspectorNativeSessionId page because
+    // UserInfo.getSessionId() from a Lightning request isn't valid for API calls.
     @TestVisible
     private static String cachedApiSessionId;
 
@@ -129,7 +124,7 @@ public with sharing class InspectorNativeDependencyAnalysis {
                 }
             }
         } catch (Exception parseError) {
-            // Fall through to the raw body below - still more useful than nothing.
+            // Falls back to the raw response body below.
         }
         return responseBody;
     }

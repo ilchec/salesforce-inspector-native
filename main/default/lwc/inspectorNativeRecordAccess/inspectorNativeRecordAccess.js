@@ -5,20 +5,12 @@ import { LightningElement } from 'lwc';
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Record Access Inspector tab: "why can/can't user X see record Y" - pick a user (same
- * server-searched picker Permissions and Groups already uses, via
- * InspectorNativePermissionAssignment.searchUsers - reused rather than duplicated) and paste a
- * record Id, and see their Read/Edit/Delete/Transfer access plus MaxAccessLevel, backed by
- * UserRecordAccess (the platform's own purpose-built object for this - see
- * InspectorNativeRecordAccess's own doc comment for the confirmed field/query-shape details and
- * what's deliberately left out).
+ * Record Access Inspector tab: pick a user (InspectorNativePermissionAssignment.searchUsers) and a
+ * record Id to see their Read, Edit, Delete and Transfer access and MaxAccessLevel, from
+ * UserRecordAccess (InspectorNativeRecordAccess).
  *
- * A meaningful result depends on the person running this tool being able to see the record
- * themselves too - UserRecordAccess only reports on records visible to the querying context, same
- * `with sharing` enforcement as everywhere else in this app. An empty/no-access result can mean
- * either the target user genuinely has no access, or the record isn't visible to whoever's running
- * this check - there's no way to distinguish the two from this object alone, so that's called out
- * directly in the UI rather than left as a silent gap.
+ * UserRecordAccess only reports on records the person running the check can see, so "no access" can
+ * also mean the record isn't visible to them; the tab says so.
  * @alias InspectorNativeRecordAccess
  * @extends LightningElement
  * @hideconstructor

@@ -1,10 +1,6 @@
 /**
- * One field to create, for Field Creator's InspectorNativeFieldCreator.deployFields. Deliberately a
- * top-level class, not an inner class of InspectorNativeFieldCreator - confirmed the hard way that
- * Apex inner classes are not reliably usable as List<T> *parameter* types for methods called
- * imperatively from LWC (every property silently arrives null, even though the client sends a
- * correctly-formed payload - verified directly by logging both ends of the same call). Inner
- * classes work fine as *return* types (every other DTO in this app is one), just not as inputs.
+ * One field to create, for InspectorNativeFieldCreator.deployCustomFields. A top-level class
+ * because the LWC sends the list as JSON that is deserialized into this type.
  */
 public class InspectorNativeFieldSpec {
     @AuraEnabled

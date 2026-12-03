@@ -1,16 +1,10 @@
 /**
- * Pure functions behind the Schema Explorer tab: turns a getObjectInfo response into a flat,
- * searchable field list. Every property read here (label, dataType, required, unique, externalId,
- * createable, updateable, referenceToInfos) is a confirmed real property of the UI API's FieldInfo
- * shape (developer.salesforce.com/docs/atlas.en-us.uiapi.meta/uiapi/ui_api_responses_field.htm) -
- * verified directly rather than assumed, after this app's own Field Creator saga showed how costly
- * an unverified metadata-shape assumption can be.
+ * Pure functions behind the Schema Explorer tab: a flat, searchable field list from a getObjectInfo
+ * response.
  */
 
 /**
- * Builds one row per field on the object, sorted by label. Picklist values themselves aren't
- * included - that's a separate wire (getPicklistValuesByRecordType) this tool doesn't fetch, to
- * keep this a lightweight describe-only browser rather than pulling in a second wire per object.
+ * One row per field, sorted by label. Picklist values aren't included.
  */
 export function buildFieldRows(objectInfo) {
   const fields = objectInfo?.fields || {};
@@ -46,15 +40,7 @@ export function filterFieldRows(rows, searchTerm) {
 }
 
 /**
- * Builds the Setup "Object Manager" field detail page URL, by plain object/field API name - the
- * commonly-documented, no-extra-Apex form of this link. The real Salesforce Inspector (Reloaded)
- * extension this app is modeled on resolves a field's actual Tooling API DurableId first (a
- * FieldDefinition query) rather than using the plain API name directly - a more robust form, at the
- * cost of a new Tooling API read dependency this tool deliberately doesn't take on, consistent with
- * this app's general reluctance to add Tooling API surface area given Field Creator's own
- * still-unresolved Tooling API troubles (see that section of the README). If a specific field ever
- * doesn't resolve through this simpler URL, Setup → Object Manager → (object) → Fields &
- * Relationships remains the manual fallback - this is a convenience link, not the only way in.
+ * The Object Manager field detail URL, built from the object and field API names.
  */
 export function buildFieldSetupUrl(objectApiName, fieldApiName) {
   return `/lightning/setup/ObjectManager/${objectApiName}/FieldsAndRelationships/${fieldApiName}/view`;

@@ -3,13 +3,10 @@ import LightningModal from 'lightning/modal';
 import { api, wire } from 'lwc';
 
 /**
- * "Set Field Permissions" modal for one field row in Field Creator: pick which permission sets get
- * Read/Edit access to the field once it's created. Doesn't grant anything itself - it just
- * collects the selection and resolves it back to the caller (inspectorNativeFieldCreator),
- * which applies it via InspectorNativeFieldPermissions.grantFieldPermissions after that row's field
- * is actually created successfully. Resolves null on Cancel (a true no-op, same as the Options
- * modal), or `{ grants, applyToAll }` on Save/"Apply to All Fields" - the caller copies `grants` to
- * every other row when applyToAll is true.
+ * "Set Field Permissions" dialog for one Field Creator row: which permission sets get Read/Edit on
+ * the field once it's created. Grants nothing itself. Resolves null on Cancel, or
+ * { grants, applyToAll } on Save / "Apply to All Fields" (the caller then copies grants to every
+ * row).
  * @alias InspectorNativeFieldPermissions
  * @extends LightningModal
  * @hideconstructor
@@ -105,8 +102,7 @@ export default class InspectorNativeFieldPermissions extends LightningModal {
     }
     if (editAccessOverride !== undefined) {
       next.editAccess = editAccessOverride;
-      // Edit implies read, mirrored here so the checkbox state itself reflects it immediately
-      // rather than only being reconciled server-side.
+      // Edit implies Read.
       if (editAccessOverride) {
         next.readAccess = true;
       }

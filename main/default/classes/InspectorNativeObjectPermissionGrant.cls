@@ -1,9 +1,6 @@
 /**
- * One permission set's desired object-level access on the FLS Matrix's object, for
- * InspectorNativeFlsMatrix.saveFieldPermissions. A plain top-level DTO, not nested inside
- * InspectorNativeFlsMatrix - same reasoning as InspectorNativeFlsGrant/InspectorNativeFieldSpec
- * elsewhere in this app: Apex inner classes aren't reliable as List<T> *parameter* types for
- * LWC-invoked methods.
+ * One permission set's desired object-level access for the FLS Matrix's object, for
+ * InspectorNativeFlsMatrix.saveFieldPermissions (sent from the LWC as JSON).
  */
 public class InspectorNativeObjectPermissionGrant {
     @AuraEnabled

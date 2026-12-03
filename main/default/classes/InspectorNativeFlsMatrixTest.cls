@@ -178,9 +178,7 @@ private class InspectorNativeFlsMatrixTest {
         System.assertEquals(0, remaining.size(), 'Unchecking both boxes should remove the grant entirely, unlike the additive-only Field Creator flow');
     }
 
-    // Grants travel as a JSON string, parsed with JSON.deserialize() inside the method - a raw,
-    // hand-written JSON literal (not built via JSON.serialize() of a real object, like every other
-    // test here) exercises that parsing directly, the same shape the actual client payload takes.
+    // A hand-written JSON literal, the same shape the client sends.
     @IsTest
     static void saveFieldPermissionsParsesARawJsonStringPayload() {
         PermissionSet permissionSet = new PermissionSet(Name = 'Test_Fls_Json_Set', Label = 'Test FLS JSON Set');
@@ -209,7 +207,7 @@ private class InspectorNativeFlsMatrixTest {
         Test.startTest();
         InspectorNativeFlsMatrix.saveFieldPermissions('Opportunity', JSON.serialize(new List<InspectorNativeFlsGrant>()), JSON.serialize(new List<InspectorNativeObjectPermissionGrant>()));
         Test.stopTest();
-        // No exception thrown is the assertion here - nothing to query, there was nothing to do.
+        // Passing means no exception: there was nothing to save.
     }
 
     @IsTest
@@ -250,10 +248,7 @@ private class InspectorNativeFlsMatrixTest {
         PermissionSet permissionSet = new PermissionSet(Name = 'Test_Fls_Obj_Set2', Label = 'Test FLS Object Set 2');
         insert permissionSet;
 
-        // Requesting only Delete (without Read/Edit explicitly checked) should still end up with
-        // Read and Edit granted too - the same cascade the client enforces before a click ever
-        // reaches here, re-applied server-side so a stale/bypassed payload can't leave an
-        // inconsistent combination in the database.
+        // Only Delete requested: Read and Edit are granted too, as the client would require.
         InspectorNativeObjectPermissionGrant grant = new InspectorNativeObjectPermissionGrant();
         grant.permissionSetId = permissionSet.Id;
         grant.readAccess = false;
@@ -315,19 +310,8 @@ private class InspectorNativeFlsMatrixTest {
         System.assertEquals(true, updated[0].PermissionsCreate);
     }
 
-    // Confirmed live: saving a field-level grant for a permission set with zero object-level access
-    // on the object fails with INVALID_CROSS_REFERENCE_KEY unless object-level Read is granted
-    // alongside it, in a genuinely separate, already-committed Apex transaction (see
-    // InspectorNativeFlsMatrix's class doc comment - folding the auto-grant into saveFieldPermissions
-    // itself was tried first and confirmed NOT to work, even though the object-level upsert itself
-    // reported success). This exercises ensureObjectReadForFieldGrants directly, for a permission set
-    // that has no ObjectPermissions row on Opportunity at all yet.
-    //
-    // Note: this only verifies ensureObjectReadForFieldGrants's own DML in isolation, run inside one
-    // Apex test transaction - it can't reproduce (or rule back in) the specific same-transaction
-    // ordering failure that motivated splitting this into its own method, since a single test method
-    // calling both methods back to back is still one transaction under the hood. That distinction is
-    // only observable via a real deploy, which is how the original failure was found.
+    // ensureObjectReadForFieldGrants grants object Read to a permission set with no
+    // ObjectPermissions row on the object yet.
     @IsTest
     static void ensureObjectReadForFieldGrantsCreatesReadWhenMissingEntirely() {
         PermissionSet permissionSet = new PermissionSet(Name = 'Test_Fls_AutoRead_Set1', Label = 'Test FLS Auto Read Set 1');
@@ -353,8 +337,7 @@ private class InspectorNativeFlsMatrixTest {
         System.assertEquals(false, created[0].PermissionsCreate, 'Only Read should be granted, nothing broader');
     }
 
-    // A permission set that already has object-level Read is left exactly as it is - no update, no
-    // second row, other flags untouched.
+    // A permission set that already has object Read is left unchanged.
     @IsTest
     static void ensureObjectReadForFieldGrantsLeavesAnExistingReadGrantUntouched() {
         PermissionSet permissionSet = new PermissionSet(Name = 'Test_Fls_AutoRead_Set2', Label = 'Test FLS Auto Read Set 2');
@@ -383,8 +366,7 @@ private class InspectorNativeFlsMatrixTest {
         System.assertEquals(true, after[0].PermissionsCreate, 'Pre-existing flags should be left alone');
     }
 
-    // Revoking a field grant (both boxes unchecked) removes access - it should never grant
-    // object-level Read, since no new access is actually being requested.
+    // Revoking a field grant never grants object Read.
     @IsTest
     static void ensureObjectReadForFieldGrantsIsANoOpWhenOnlyRevokingAField() {
         PermissionSet permissionSet = new PermissionSet(Name = 'Test_Fls_AutoRead_Set3', Label = 'Test FLS Auto Read Set 3');
@@ -420,7 +402,7 @@ private class InspectorNativeFlsMatrixTest {
         Test.startTest();
         InspectorNativeFlsMatrix.ensureObjectReadForFieldGrants('Opportunity', JSON.serialize(new List<InspectorNativeFlsGrant>()));
         Test.stopTest();
-        // No exception thrown is the assertion here - nothing to query, there was nothing to do.
+        // Passing means no exception: there was nothing to save.
     }
 
     // The platform rejects inserting an ObjectPermissions row with every flag off, so a grant that

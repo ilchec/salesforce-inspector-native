@@ -1,17 +1,12 @@
 const DEFAULT_TIMEOUT_MS = 30000;
 
 /**
- * Bridges the reactive lightning/graphql query wire (there's no imperative query executor - only
- * executeMutation) to a plain awaitable Promise. The host component points its @wire(graphql, ...)
- * config at whatever query this bridge is holding; when that wire's callback fires, it hands the
- * result to handleResult(), which settles the matching request.
+ * Turns the reactive lightning/graphql query wire into an awaitable Promise (there's no imperative
+ * query, only executeMutation). The host points its @wire(graphql) at the query this bridge holds
+ * and passes the wire's result to handleResult(), which settles the pending request.
  *
- * This only works correctly with one request in flight at a time - a strictly sequential access
- * pattern the host component must maintain (never call beginRequest() again before the previous
- * one's Promise has settled). Rather than silently misrouting a response to the wrong caller if
- * that's ever violated, beginRequest() rejects loudly. A timeout guards against a request that
- * never gets a response at all (e.g. the connection drops before the wire fires again), so a
- * caller's await can't hang forever.
+ * One request at a time: beginRequest() rejects while another is pending. A timeout rejects a
+ * request whose wire never fires.
  */
 export class InspectorNativeQueryBridge {
   _pending;

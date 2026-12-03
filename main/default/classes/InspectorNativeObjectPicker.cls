@@ -1,13 +1,10 @@
 /**
- * Read-only object lists for the Salesforce Inspector Native app's object pickers. Reliably
- * enumerating every object the running user can see, with labels, isn't achievable client-side (it
- * needs Schema.getGlobalDescribe()), so these narrow, read-only, cacheable methods are a deliberate
- * exception to the rest of the repo's GraphQL-only, no-Apex convention.
+ * Object lists for the app's object pickers, from Schema.getGlobalDescribe() - every object the
+ * running user can see, with labels. Read-only and cacheable.
  */
 public with sharing class InspectorNativeObjectPicker {
-    // System/internal-only object suffixes that are never useful to offer in a "create records"
-    // picker - filtered out before the (comparatively expensive) per-object describe() call below,
-    // not after, to keep a cold cacheable call cheap even in orgs with many packages installed.
+    // Internal object suffixes never offered in a picker; filtered before the per-object describe
+    // to keep a cold call cheap in orgs with many packages.
     private static final Set<String> EXCLUDED_SUFFIXES = new Set<String>{
         '__History', '__Share', '__Feed', '__Tag', '__ChangeEvent', '__e', '__mdt', '__x', '__b'
     };
@@ -41,11 +38,8 @@ public with sharing class InspectorNativeObjectPicker {
         return options;
     }
 
-    // Schema Explorer, Relationship Map, Data Export, and the FLS Matrix editor are all read-
-    // oriented (or, for FLS, govern access rather than create records) - scoping them to
-    // isCreateable() the way getCreatableObjects() does would wrongly hide plenty of legitimate,
-    // read-only or admin-managed objects. isQueryable() is the right bar for "can this app do
-    // anything useful with this object at all".
+    // For the read-oriented tools (Schema Explorer, Relationship Map, Data Export, FLS Matrix):
+    // every queryable object, not only createable ones.
     @AuraEnabled(cacheable=true)
     public static List<ObjectOption> getQueryableObjects() {
         List<ObjectOption> options = new List<ObjectOption>();

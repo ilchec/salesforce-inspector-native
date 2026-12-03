@@ -2,12 +2,9 @@ import LightningModal from 'lightning/modal';
 import { api } from 'lwc';
 
 /**
- * "Set Field Options" modal for one field row in Field Creator. Which inputs are shown is decided
- * entirely by the caller (showLength/showVisibleLines/showPrecisionScale/showPicklistValues/
- * showRequired/showUniqueExternalId, computed once in inspectorNativeFieldCreator from
- * the row's field type) - this component doesn't duplicate that type-to-fields classification, it
- * just renders whatever it's told to. Resolves with the edited values on Save, or null on Cancel -
- * the caller only applies the result on a non-null resolution, so Cancel is a true no-op.
+ * "Set Field Options" dialog for one Field Creator row. The caller decides which inputs show
+ * (showLength, showVisibleLines, showPrecisionScale, showPicklistValues, showRequired,
+ * showUniqueExternalId). Resolves with the edited values on Save, or null on Cancel.
  * @alias InspectorNativeFieldOptions
  * @extends LightningModal
  * @hideconstructor

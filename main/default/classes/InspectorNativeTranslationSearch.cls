@@ -1,73 +1,38 @@
 /**
- * "What could this text be, so I know what to pick in Translation Workbench" - a free-text lookup
- * across four match types: Custom Label, Object, Field (label or help text), and Picklist Value.
- * Read-only, no DML anywhere in this class.
+ * Translation Finder: searches free text across custom labels, custom object labels, custom field
+ * labels and help text, and picklist values, to find what to pick in Translation Workbench.
+ * Read-only.
  *
- * Custom Labels aren't reachable via plain Apex SOQL or any Schema describe call - the only way to
- * enumerate them dynamically is the Tooling API's ExternalString object over its REST query
- * endpoint, so this class needs the same own-domain HTTP callout shape as InspectorNativeFieldCreator/
- * InspectorNativePicklistManager/InspectorNativeDependencyAnalysis (InspectorNativeSessionId session
- * bridge, no Remote Site Setting needed) - runToolingQuery/getApiSessionId below are copied from
- * InspectorNativeDependencyAnalysis's own reference implementation. That puts this class in that
- * same callout risk tier, even though the other three match types below need no callout at all.
+ * Custom labels come from the Tooling API's ExternalString object (REST query on the org's own
+ * domain, session from the InspectorNativeSessionId page). Everything else comes from Schema
+ * describes, which don't count against the SOQL limit.
  *
- * Object labels, field labels/help text, and picklist values need no callout - Schema.
- * getGlobalDescribe() plus per-object/per-field describe() (including DescribeFieldResult.
- * getPicklistValues()) covers all of it in plain Apex. This mirrors InspectorNativeObjectPicker.
- * getQueryableObjects()'s own enumeration, including its EXCLUDED_SUFFIXES skip-list - copied in
- * here rather than shared, since this package has no cross-class private Apex reuse convention.
+ * Object and field matches cover custom objects and fields only (Translation Workbench translates
+ * only those); picklist value matches cover standard and custom fields.
  *
- * The Tooling API's FieldDefinition/PicklistValueInfo objects were considered and ruled out for the
- * describe-scan's job: both require an object/field filter on every query and can't be searched by
- * text across the whole org in one call - doing it that way would mean one query per object (or per
- * field, for picklist values), easily exceeding Apex's 100-SOQL-per-transaction limit in any org
- * with more than a couple hundred objects. Schema describes aren't SOQL calls, so this sidesteps
- * that limit entirely.
- *
- * Object/Field matches are scoped to custom (__c-suffixed) API names only - Translation Workbench
- * only lets you translate custom object labels and custom field labels/help text, not standard ones
- * (those are Salesforce's own shipped translations). Picklist Value matches are NOT scoped to custom
- * fields - Translation Workbench lets you translate picklist values on both standard and custom
- * fields (e.g. translating "Closed Won" on the standard Opportunity.StageName), a different scope
- * than Picklist Manager's own edit-scope (that one is about what the Tooling API can safely PATCH,
- * not what Translation Workbench can translate).
- *
- * Results are capped at 100, with the describe scan exiting as soon as the cap is hit - keeps CPU
- * time and the results list bounded, same spirit as InspectorNativeDependencyAnalysis's own explicit
- * 2,000-row cap. This is a live, synchronous scan across every custom object/field in the org on
- * every search - real but not necessarily fast in a very large org with several managed packages
- * installed, worth surfacing to the user as a caveat rather than promising instant results.
+ * Results stop at 100, and the describe scan stops early on a CPU or time budget, since it scans
+ * every object in the org on each search.
  */
 public with sharing class InspectorNativeTranslationSearch {
     private static final String API_VERSION = '67.0';
     private static final Integer MAX_RESULTS = 100;
 
-    // The describe scan alone can't know in advance how many objects/fields a given org has, so it
-    // checks its own CPU usage as it goes and bails out early, leaving headroom for the Custom Label
-    // Tooling API callout/JSON parsing/sort that still need to run afterward - a large org with
-    // several managed packages can plausibly approach the 10-second synchronous Apex CPU limit on
-    // this scan alone. Combined with the wall-clock check below (shouldStopScanning checks both).
+    // The describe scan stops at this share of the CPU limit, leaving room for the custom label
+    // query and sorting afterwards. shouldStopScanning also checks TIME_BUDGET_MILLIS.
     private static final Integer CPU_TIME_BUDGET_PERCENT = 70;
 
-    // Wall-clock time is checked independently of CPU time - live testing showed the scan failing
-    // with a fully generic, message-less "internal server error" even with every code path wrapped
-    // in try/catch, which pointed away from a catchable Apex exception entirely and toward a hard
-    // platform/request-level timeout: describe() calls carry real per-call overhead beyond raw CPU
-    // cycles, so a large org's scan can run long in wall-clock terms well before Limits.getCpuTime()
-    // alone would flag it. 5 seconds leaves real headroom under any reasonable request timeout for
-    // the Custom Label callout/response afterward.
+    // Wall-clock budget for the describe scan: describe() calls cost time beyond CPU, and a long
+    // request fails with a generic server error.
     private static final Long TIME_BUDGET_MILLIS = 5000L;
     private static Long scanStartTimeMillis;
 
-    // Mirrors InspectorNativeObjectPicker.EXCLUDED_SUFFIXES exactly - system/internal-only object
-    // suffixes that are never useful to surface as a translatable match.
+    // Internal object suffixes never shown as matches (same list as InspectorNativeObjectPicker).
     private static final Set<String> EXCLUDED_SUFFIXES = new Set<String>{
         '__History', '__Share', '__Feed', '__Tag', '__ChangeEvent', '__e', '__mdt', '__x', '__b'
     };
 
-    // The standard-object equivalents (AccountHistory, OpportunityFieldHistory, AccountShare,
-    // AccountFeed, ...). Their picklists list field names and sharing row causes, not UI text
-    // anyone translates, and they otherwise fill the 100-result cap for common words like "Account".
+    // History, share and feed objects: their picklists hold field names and sharing causes, not
+    // translatable text, and would fill the result cap.
     private static final Set<String> SYSTEM_OBJECT_SUFFIXES = new Set<String>{ 'History', 'Share', 'Feed', 'ChangeEvent' };
 
     public class SearchResult {
@@ -93,12 +58,8 @@ public with sharing class InspectorNativeTranslationSearch {
         public String labelCategory;
     }
 
-    // Top-level safety net: an AuraHandledException thrown deliberately further down (getApiSessionId,
-    // runToolingQuery) is let through unchanged, since its message is already the useful, specific
-    // one. Anything else uncaught would otherwise reach the client as an opaque "An internal server
-    // error has occurred" with only an Error Id and no message - re-thrown here as an
-    // AuraHandledException instead, so whatever it turns out to be is at least visible and
-    // diagnosable from the tab itself rather than requiring a debug log pull.
+    // AuraHandledExceptions pass through unchanged; anything else is rethrown as one, so the tab
+    // shows the message instead of a generic "internal server error".
     @AuraEnabled
     public static List<SearchResult> search(String searchTerm) {
         try {
@@ -123,11 +84,8 @@ public with sharing class InspectorNativeTranslationSearch {
         }
     }
 
-    // Per-object and per-field processing below are each individually wrapped in a try/catch that
-    // skips just that one object/field and keeps going, rather than letting a single quirky
-    // managed-package object or field (schema across arbitrary orgs is heterogeneous in ways this
-    // scan can't fully anticipate) take down the entire search with an uncaught exception. Missing
-    // one object's or field's matches is a far better failure mode than the whole tab being unusable.
+    // Each object and field is processed in its own try/catch: one unusual managed-package object
+    // or field is skipped rather than failing the whole search.
     private static void addDescribeScanResults(List<SearchResult> results, String lowerTerm) {
         scanStartTimeMillis = System.now().getTime();
         for (Schema.SObjectType sObjType : Schema.getGlobalDescribe().values()) {
@@ -238,8 +196,8 @@ public with sharing class InspectorNativeTranslationSearch {
         return (System.now().getTime() - scanStartTimeMillis) > TIME_BUDGET_MILLIS;
     }
 
-    // Standard picklists like ObjectPermissions.SobjectType or FieldPermissions.Field list every
-    // object/field API name in the org - not translatable UI text, and they swamp the results.
+    // Picklists such as ObjectPermissions.SobjectType list every object or field name in the org -
+    // not translatable text - and are skipped.
     @TestVisible
     private static Boolean isApiNamePicklist(String fieldApiName) {
         return fieldApiName == 'SobjectType' || fieldApiName == 'Field';
@@ -275,9 +233,7 @@ public with sharing class InspectorNativeTranslationSearch {
             SearchResult result = new SearchResult();
             result.itemType = 'Custom Label';
             result.matchedOn = 'Value';
-            // A label can match via Name/MasterLabel while its own Value is blank/absent from the
-            // JSON response entirely - default to '' rather than leaving this null, since it flows
-            // straight into a sort comparison below.
+            // Value can be missing when the match was on Name/MasterLabel; '' keeps the sort null-safe.
             result.matchedText = (String) row.get('Value') ?? '';
             result.labelId = (String) row.get('Id');
             result.labelName = (String) row.get('Name') ?? '';
@@ -286,18 +242,12 @@ public with sharing class InspectorNativeTranslationSearch {
         }
     }
 
-    // Backslash first, then the two LIKE wildcards, then the quote that closes the literal - same
-    // escaping order Data Masking's own SOQL-filter escaping already established for user-typed
-    // text landing in a LIKE clause.
+    // Escapes the backslash first, then the LIKE wildcards, then the single quote.
     private static String escapeLikeValue(String value) {
         return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_').replace('\'', '\\\'');
     }
 
-    // Everything in here - the callout itself and the JSON parsing - is wrapped so any failure
-    // surfaces as a clear, descriptive AuraHandledException rather than an uncaught
-    // CalloutException/JSONException. An uncaught exception here reaches the client as an opaque
-    // "An internal server error has occurred" with only an Error Id, no message - not enough to
-    // diagnose from a bug report - whereas AuraHandledException's message is shown verbatim.
+    // Callout and JSON errors are rethrown as AuraHandledExceptions so the tab shows the message.
     private static Map<String, Object> runToolingQuery(String soql) {
         HttpRequest request = new HttpRequest();
         request.setEndpoint(
@@ -322,8 +272,8 @@ public with sharing class InspectorNativeTranslationSearch {
         }
     }
 
-    // Cached per-transaction - see InspectorNativeFieldCreator's doc comment for why this isn't
-    // UserInfo.getSessionId().
+    // Cached per transaction. Rendered from the InspectorNativeSessionId page because
+    // UserInfo.getSessionId() from a Lightning request isn't valid for API calls.
     @TestVisible
     private static String cachedApiSessionId;
 
@@ -351,15 +301,12 @@ public with sharing class InspectorNativeTranslationSearch {
                 }
             }
         } catch (Exception parseError) {
-            // Fall through to the raw body below - still more useful than nothing.
+            // Falls back to the raw response body below.
         }
         return responseBody;
     }
 
-    // Defensively null-safe (blank-defaulted, not just non-throwing) even though every result-
-    // building path above now guarantees non-null itemType/matchedText - a sort comparator running
-    // over every result is the last place a stray null anywhere upstream would surface, and the
-    // cost of a defensive check here is negligible next to the cost of a live NPE.
+    // Null-safe: blank values sort first.
     private class SearchResultByTypeThenText implements Comparator<SearchResult> {
         public Integer compare(SearchResult a, SearchResult b) {
             Integer typeComparison = String.valueOf(a.itemType).compareTo(String.valueOf(b.itemType));

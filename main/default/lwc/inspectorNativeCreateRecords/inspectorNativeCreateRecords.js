@@ -8,14 +8,9 @@ const ALL_FIELDS_OPTION_VALUE = '__ALL_FIELDS__';
 const REQUIRED_ONLY_OPTION_VALUE = '__REQUIRED_ONLY__';
 
 /**
- * Create Records tab content for the Salesforce Inspector Native app: a single row of selectors
- * (object, then layout once an object is picked) with the record-entry grid rendered inline below
- * them - no modal. The object list is backed by InspectorNativeObjectPicker
- * (see that class's doc comment for why it's one of this app's few Apex exceptions); the layout options reuse
- * buildRecordTypeQuery/extractRecordTypes from inspectorNativeRecordEntryUtils, the same pure
- * functions inspectorNativeRecordEntry's own (now-unused-in-this-flow) picker screen is
- * built on, so both stay consistent without duplicating the query-building/parsing logic itself -
- * only the thin combobox glue around it is duplicated here.
+ * Create Records tab: object and layout selectors, with the record-entry grid below them. Objects
+ * come from InspectorNativeObjectPicker; layout options use buildRecordTypeQuery and
+ * extractRecordTypes from inspectorNativeRecordEntryUtils.
  * @alias InspectorNativeCreateRecords
  * @extends LightningElement
  * @hideconstructor
@@ -114,11 +109,8 @@ export default class InspectorNativeCreateRecords extends LightningElement {
     }
   }
 
-  // The selector row is this page's permanent anchor - finishing (or cancelling) resets back to
-  // "pick an object" rather than navigating anywhere. Results already show clickable links to
-  // every saved record, so there's no separate list-view navigation needed here. Resetting
-  // isReadyToShowGrid to false destroys the child (it's only rendered lwc:if={isReadyToShowGrid}),
-  // guaranteeing the next selection starts from a clean instance with no leftover state.
+  // Finishing or cancelling returns to the selectors. Hiding the grid destroys it, so the next
+  // object starts with a fresh one.
   handleEntryDone() {
     this.resetSelection();
   }

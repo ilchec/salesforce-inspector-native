@@ -7,14 +7,10 @@ const SEARCH_DEBOUNCE_MS = 300;
 const MIN_SEARCH_LENGTH = 2;
 
 /**
- * Translation Finder tab: type text and see every place in the org's metadata it could be - Custom
- * Label, Object, Field (label or help text), or Picklist Value - grouped by type, so there's no need
- * to already know what you're looking for before Translation Workbench's own picker-based UI can
- * show it to you. Read-only lookup via InspectorNativeTranslationSearch.search - no per-item deep
- * link into Translation Workbench itself exists (it isn't URL-addressable per item), so Object/Field/
- * Picklist Value results instead link to that item's own Setup detail page
- * (inspectorNativeTranslationSearchUtils.buildResultSetupUrl), the same link-out Schema Explorer
- * already offers.
+ * Translation Finder tab: type text and see where it appears - custom labels, objects, fields
+ * (label or help text) and picklist values - grouped by type, from
+ * InspectorNativeTranslationSearch.search. Each result links to where it is translated
+ * (inspectorNativeTranslationSearchUtils.buildResultSetupUrl).
  * @alias InspectorNativeTranslationSearch
  * @extends LightningElement
  * @hideconstructor
@@ -78,9 +74,7 @@ export default class InspectorNativeTranslationSearch extends NavigationMixin(Li
     const searchTerm = this.trimmedSearchTerm;
     try {
       const results = await search({ searchTerm });
-      // The debounced timer can resolve after the user has kept typing past it - only apply a
-      // result if it still matches what's currently in the box, so a slow response for an earlier,
-      // shorter term can never clobber what's on screen for the current one.
+      // Ignore a late response for an older search term.
       if (searchTerm === this.trimmedSearchTerm) {
         this._results = results;
       }
@@ -95,9 +89,7 @@ export default class InspectorNativeTranslationSearch extends NavigationMixin(Li
     }
   }
 
-  // standard__webPage (rather than a typed PageReference) is the only option here - same reasoning
-  // as Schema Explorer's own handleEditFieldClick, there's no dedicated NavigationMixin page type
-  // for "a specific field/object's Setup detail page."
+  // standard__webPage: there's no page reference type for these Setup pages.
   handleResultSetupClick(event) {
     const url = event.currentTarget.dataset.setupUrl;
     if (!url) {

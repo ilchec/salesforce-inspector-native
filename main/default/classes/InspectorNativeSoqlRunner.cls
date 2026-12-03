@@ -1,16 +1,13 @@
 /**
- * Runs SOQL for the Data Export tab (its SOQL editor and its point-and-click Query Builder) and
- * describes objects for the editor's suggestions and the builder's field lists. Arbitrary SOQL
- * execution isn't reachable client-side, so this is one of the app's deliberate Apex exceptions.
+ * Runs SOQL for the Data Export & Query tab (SOQL editor and Query Builder) and describes objects
+ * for the editor's suggestions and the builder's field lists.
  *
- * Security: Database.query / Database.countQuery run with AccessLevel.USER_MODE, which enforces the
- * running user's own CRUD, FLS and sharing - this can only ever see what the calling user could
- * already see through any other query tool (Data Loader, Workbench, Developer Console). Only SELECT
- * statements can run through Database.query, so there's no way to reach DML from here. The
+ * Database.query and Database.countQuery run with AccessLevel.USER_MODE, enforcing the running
+ * user's object access, field access and sharing. Database.query only runs SELECT statements. The
  * describe only returns fields the user can read.
  *
- * No LIMIT is injected here - the client decides how many rows it wants (the editor caps what it
- * displays and pages through larger exports itself, see inspectorNativeSoqlUtils).
+ * No LIMIT is added; the client decides how many rows to fetch and pages through larger results
+ * (see inspectorNativeSoqlUtils).
  */
 public with sharing class InspectorNativeSoqlRunner {
     private static final Pattern COUNT_ONLY = Pattern.compile('(?is)^\\s*select\\s+count\\s*\\(\\s*\\)\\s+from\\b.*');
@@ -124,14 +121,9 @@ public with sharing class InspectorNativeSoqlRunner {
         return fields;
     }
 
-    // Relationship traversal (e.g. "SELECT Id, Account.Name FROM Contact"): getPopulatedFieldsAsMap()
-    // returns a parent relationship (e.g. "Account") as a nested SObject rather than a flat
-    // "Account.Name" key - this walks that nesting and flattens it into dot-path keys instead, to
-    // arbitrary depth (e.g. "Account.Owner.Name"), so the client can treat every populated field the
-    // same way regardless of whether it came from the base object or a traversed relationship. A
-    // child-relationship subquery (e.g. "(SELECT Id FROM Contacts)") surfaces as a List rather than an
-    // SObject and is skipped entirely - a list of records can't flatten into one scalar column, and
-    // this app's grid only ever renders one row per top-level queried record anyway.
+    // Flattens parent relationships into dot-path keys to any depth ("Account.Owner.Name").
+    // Child subqueries ("(SELECT Id FROM Contacts)") come back as lists and are skipped: the grid
+    // shows one row per top-level record.
     private static Map<String, Object> flattenRecord(SObject record) {
         Map<String, Object> flat = new Map<String, Object>();
         Map<String, Object> populated = record.getPopulatedFieldsAsMap();
@@ -149,9 +141,8 @@ public with sharing class InspectorNativeSoqlRunner {
         return flat;
     }
 
-    // Apex Map/Set iteration order isn't guaranteed to match the SELECT clause's written order, so
-    // this returns a deterministic order (alphabetical, Id first); the client re-orders the columns
-    // to match the SELECT list (inspectorNativeSoqlUtils.orderColumns).
+    // Map/Set order isn't the SELECT order, so this returns Id first, then alphabetical; the client
+    // re-orders columns to match the SELECT list (inspectorNativeSoqlUtils.orderColumns).
     private static List<String> sortFieldNamesIdFirst(Set<String> fieldNameSet) {
         List<String> fieldNames = new List<String>(fieldNameSet);
         fieldNames.sort();

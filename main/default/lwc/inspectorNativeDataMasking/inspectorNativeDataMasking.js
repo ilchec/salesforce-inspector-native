@@ -16,31 +16,24 @@ import { executeMutation } from 'lightning/graphql';
 import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
 
-const DEFAULT_MAX_ROWS = 50;
-const HARD_MAX_ROWS = 200;
+const DEFAULT_MAX_ROWS = 200;
+const HARD_MAX_ROWS = 10000;
+// Records per GraphQL mutation when applying, and rows drawn in the preview/results tables.
+const APPLY_BATCH_SIZE = 100;
+const DISPLAY_ROWS = 100;
 const DEFAULT_OPERATOR = 'equals';
 
 /**
- * Data Masking tab: overwrite a small, fixed set of built-in fake values (name/email/phone/generic
- * text) across a chosen object's records - for scrubbing a sandbox before handing it to a vendor or
- * QA, without Data Loader. No new Apex - reuses InspectorNativeSoqlRunner.runQuery (the same read
- * path Query Records already uses) and inspectorNativeRecordEntryUtils's buildUpsertMutation/
- * extractSaveResults (the same GraphQL mutation builder Query Records already trusts to save edited
- * rows). See inspectorNativeDataMaskingUtils's own doc comment for the fake-value generators and why
- * this reuses rather than duplicates the save path.
+ * Data Masking tab: overwrites chosen fields on an object's records with generated fake values
+ * (names, emails, phones, text), e.g. to scrub a sandbox before sharing it.
  *
- * Preview-then-apply, not a silent overwrite - Preview runs the read and generates the replacement
- * values without touching anything; Apply is the only step that actually writes. Row count is capped
- * at 200 (a write operation, not a read one - kept modest deliberately, unlike Data Export's much
- * higher read-only cap).
+ * Preview reads the records (InspectorNativeSoqlRunner.runQuery) and shows the replacement values;
+ * only Apply writes, with buildUpsertMutation from inspectorNativeRecordEntryUtils. Up to 10,000
+ * records per run, written in batches of 100; the tables show the first 100 rows.
  *
- * Filters narrow which records are read in the first place - any field on the object (not just the
- * ones being masked; the point is usually to scope by something you're *not* masking, e.g. an
- * environment/status flag), ANDed together, no OR/grouping. This is the first place in this
- * package that builds raw SOQL text with a user-typed value in it, rather than only field/object
- * API names off constrained dropdowns - see inspectorNativeDataMaskingUtils's escapeSoqlValue/
- * escapeSoqlLikeValue for the SOQL-injection-relevant escaping that exists specifically because of
- * that.
+ * Optional filters on any field, ANDed together, narrow which records are read. Filter values are
+ * typed by the user and escaped (escapeSoqlValue, escapeSoqlLikeValue in
+ * inspectorNativeDataMaskingUtils).
  * @alias InspectorNativeDataMasking
  * @extends LightningElement
  * @hideconstructor
@@ -49,6 +42,7 @@ export default class InspectorNativeDataMasking extends LightningElement {
   isLoadingObjects = true;
   isPreviewing = false;
   isApplying = false;
+  applyStatus;
   errorText;
   maxRows = DEFAULT_MAX_ROWS;
   filterFieldApiName = '';
@@ -221,6 +215,23 @@ export default class InspectorNativeDataMasking extends LightningElement {
     return this._previewRows?.length ?? 0;
   }
 
+  get previewTruncatedText() {
+    return this.previewRowCount > DISPLAY_ROWS ? `Showing the first ${DISPLAY_ROWS} of ${this.previewRowCount.toLocaleString()} records.` : '';
+  }
+
+  // Failed records first (all of them up to the display cap), then successes - with thousands of
+  // records a full success list isn't useful.
+  get appliedResultsToShow() {
+    const results = this.appliedResults;
+    const failures = results.filter((result) => !result.success);
+    const successes = results.filter((result) => result.success);
+    return [...failures, ...successes].slice(0, DISPLAY_ROWS);
+  }
+
+  get appliedTruncatedText() {
+    return this.appliedResults.length > DISPLAY_ROWS ? `Showing ${DISPLAY_ROWS} of ${this.appliedResults.length.toLocaleString()} results, failures first.` : '';
+  }
+
   get hasNoPreviewRows() {
     return this.hasPreview && this.previewRowCount === 0;
   }
@@ -290,7 +301,7 @@ export default class InspectorNativeDataMasking extends LightningElement {
   // Display-ready rows (component layer), not in the pure buildPreviewRows utility - same split as
   // every other *Utils/*component pair in this app.
   get previewDisplayRows() {
-    return (this._previewRows ?? []).map((row) => ({ id: row.id, cells: row.cells }));
+    return (this._previewRows ?? []).slice(0, DISPLAY_ROWS).map((row) => ({ id: row.id, cells: row.cells }));
   }
 
   // Header labels for the preview table - a separate getter (not read off previewDisplayRows[0])
@@ -307,9 +318,16 @@ export default class InspectorNativeDataMasking extends LightningElement {
       const columns = buildMaskingColumns(fields);
       const rows = buildMaskingRows(this._previewRows);
       const matchedIdByClientId = buildMatchedIdMap(this._previewRows);
-      const mutation = buildUpsertMutation(this._selectedObjectApiName, columns, rows, matchedIdByClientId);
-      const result = await executeMutation({ query: mutation });
-      this._appliedResults = extractSaveResults(result, rows, matchedIdByClientId);
+      const results = [];
+      for (let i = 0; i < rows.length; i += APPLY_BATCH_SIZE) {
+        const batch = rows.slice(i, i + APPLY_BATCH_SIZE);
+        const mutation = buildUpsertMutation(this._selectedObjectApiName, columns, batch, matchedIdByClientId);
+        // eslint-disable-next-line no-await-in-loop
+        const result = await executeMutation({ query: mutation });
+        results.push(...extractSaveResults(result, batch, matchedIdByClientId));
+        this.applyStatus = `Masked ${results.length.toLocaleString()} of ${rows.length.toLocaleString()} records…`;
+      }
+      this._appliedResults = results;
       const failureCount = this._appliedResults.filter((r) => !r.success).length;
       if (failureCount === 0) {
         showToast(this, 'Success', `Masked ${this._appliedResults.length} record(s)`, 'success');
@@ -321,6 +339,7 @@ export default class InspectorNativeDataMasking extends LightningElement {
       showToast(this, 'Error applying masking', error?.body?.message ?? error?.message ?? 'Unknown error', 'error');
     } finally {
       this.isApplying = false;
+      this.applyStatus = undefined;
     }
   }
 }

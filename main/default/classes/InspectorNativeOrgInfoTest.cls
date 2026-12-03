@@ -6,8 +6,7 @@ private class InspectorNativeOrgInfoTest {
         List<InspectorNativeOrgInfo.LicenseUsage> usages = InspectorNativeOrgInfo.getLicenseUsage();
         Test.stopTest();
 
-        // A fresh scratch org isn't guaranteed to have any particular license, but every org has at
-        // least one provisioned UserLicense (the running user has to have come from somewhere).
+        // Every org has at least one provisioned user license.
         System.assert(!usages.isEmpty(), 'Every org has at least one provisioned user license');
 
         Decimal previousPct = null;

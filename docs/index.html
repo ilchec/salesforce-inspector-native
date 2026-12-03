@@ -208,12 +208,9 @@ sf project deploy start --target-org myorg</code></pre>
       <li>
         <h3>Grant admins the extra system permissions</h3>
         <button class="watch" data-setup-chapter="admin">▶ Watch</button>
-        <p>Only needed for people who should change schema or access. Create a separate permission set (for example <em>Inspector Native Admin</em>), open <strong>System Permissions</strong> → Edit, turn on:</p>
-        <ul>
-          <li><strong>Customize Application</strong>, for Field Creator, Picklist Manager and saving in FLS Matrix.</li>
-          <li><strong>Assign Permission Sets</strong>, for Permissions and Groups.</li>
-        </ul>
-        <p>Salesforce adds the permissions these depend on (such as View Setup and Configuration) and asks you to confirm. Then assign it the same way as step 2. Everyone else can use the read-only tools without it.</p>
+        <p>Only needed for people who should change schema or access. Assign the bundled <em>Salesforce Inspector Native Admin</em> permission set as well:</p>
+        <pre><code>sf org assign permset --name Salesforce_Inspector_Native_Admin --target-org myorg</code></pre>
+        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration, with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
       </li>
       <li>
         <h3>Choose which tools appear (optional)</h3>
@@ -255,7 +252,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li><strong>SOQL Query</strong> tab: type a query. Suggestions appear as you type, like Salesforce Inspector: objects after <code>FROM</code>, fields (and relationships such as <code>Owner.Name</code>), functions and keywords, and picklist values, date literals and booleans after an operator. <kbd>Tab</kbd> or <kbd>Enter</kbd> accepts, <kbd>Ctrl</kbd>+<kbd>Space</kbd> shows them, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> runs the query. Recent queries are kept in your browser.</li>
           <li><strong>Query Builder</strong> tab: pick an <strong>Object</strong> and tick fields. Give a field a function (COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX) or <strong>Group by</strong>, or tick <strong>Count records</strong>. Add filters, a sort and a limit. The SOQL preview updates as you go, and <strong>Edit as SOQL</strong> opens it in the editor.</li>
           <li>Record results open read-only in a grid. Click <strong>Edit</strong> to change values, then <strong>Save</strong>. To delete, tick rows and click <strong>Delete Selected</strong>. Aggregate results show as a table, and <code>COUNT()</code> as a number.</li>
-          <li><strong>Export all rows (CSV)</strong> downloads every matching record, past the 200 rows shown, up to 50,000.</li>
+          <li><strong>Export all rows (CSV)</strong> downloads every matching record, past the 10,000 rows shown (100 per page), up to 50,000.</li>
         </ol>
         <p class="note">Parent fields such as <code>Account.Owner.Name</code> show as read-only columns. Child subqueries aren't shown. Export pages through the results by Id. A query sorted by another field is exported in one go instead.</p>
       </article>
@@ -269,7 +266,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Click <strong>Preview Masking</strong> to see the replacement values. Nothing is written yet.</li>
           <li>Click <strong>Apply Masking</strong>. You get a result for each record.</li>
         </ol>
-        <p class="note">Up to 200 records per run. Only fields you can update are offered. Blank values stay blank.</p>
+        <p class="note">Up to 10,000 records per run. Only fields you can update are offered. Blank values stay blank.</p>
       </article>
     </div>
 
@@ -306,7 +303,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li><strong>Permissions</strong> sets Read/Edit per permission set. <strong>Apply to All Fields</strong> copies it to every row.</li>
           <li>Use the copy icon to clone a row, or <strong>Add Row</strong> for more. Then click <strong>Deploy Fields</strong>.</li>
         </ol>
-        <p class="note">Needs <em>Customize Application</em>. Lookup and Master-Detail aren't supported. A new field is visible to nobody, admins included, until field-level security is granted, so pick permission sets here or grant access later in FLS Matrix.</p>
+        <p class="note">Needs <em>Customize Application</em> and <em>Modify Metadata</em>. Lookup and Master-Detail aren't supported. A new field is visible to nobody, admins included, until field-level security is granted, so pick permission sets here or grant access later in FLS Matrix.</p>
       </article>
       <article class="tool" id="picklist-manager">
         <header><h4>Picklist Manager</h4><span class="tag rw">Writes</span></header>
@@ -318,7 +315,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Toggle <strong>Active</strong> to deactivate a value, or edit the <strong>Label</strong> to rename it.</li>
           <li>Click <strong>Save</strong>, or <strong>Discard</strong> to undo everything.</li>
         </ol>
-        <p class="note">Renaming changes only the label, so existing records keep their value. The API can't delete values, so deactivate them instead. Needs <em>Customize Application</em>.</p>
+        <p class="note">Renaming changes only the label, so existing records keep their value. The API can't delete values, so deactivate them instead. Needs <em>Customize Application</em> and <em>Modify Metadata</em>.</p>
       </article>
       <article class="tool" id="impact-analysis">
         <header><h4>Impact Analysis</h4><span class="tag ro">Read-only</span></header>
@@ -365,7 +362,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Tick or clear <strong>R</strong>/<strong>E</strong> per field. The top row sets object access (Read, Create, Edit, Delete, View All, Modify All).</li>
           <li>Click <strong>Save Changes</strong>. Clearing a box removes that access.</li>
         </ol>
-        <p class="note">The same dependency rules as Setup apply. For example, Edit implies Read. Needs <em>Customize Application</em> to save.</p>
+        <p class="note">The same dependency rules as Setup apply. For example, Edit implies Read. Needs <em>Manage Profiles and Permission Sets</em> to save.</p>
       </article>
       <article class="tool" id="org-chart">
         <header><h4>Org Chart</h4><span class="tag ro">Read-only</span></header>
@@ -437,15 +434,16 @@ sf project deploy start --target-org myorg</code></pre>
 
   <section id="permissions">
     <h2>Permissions</h2>
-    <p class="sub">The bundled permission set opens the app and its Apex classes. It grants <strong>no</strong> object or field access, so each tool works only with what the user can already reach. A few tools also need a system permission.</p>
+    <p class="sub">The bundled permission set opens the app and its Apex classes. It grants <strong>no</strong> object or field access, so each tool works only with what the user can already reach. A few tools also need a system permission; the bundled <em>Salesforce Inspector Native Admin</em> permission set grants all of them except Manage Users. Editing or deleting a record needs the usual access to that record.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Tool</th><th>Also needs</th></tr></thead>
         <tbody>
-          <tr><td>Field Creator, Picklist Manager, FLS Matrix (saving)</td><td><strong>Customize Application</strong>. Salesforce requires it for any schema change.</td></tr>
+          <tr><td>Field Creator, Picklist Manager</td><td><strong>Customize Application</strong> and <strong>Modify Metadata Through Metadata API Functions</strong>.</td></tr>
+          <tr><td>FLS Matrix (saving), Field Creator's field permissions</td><td><strong>Manage Profiles and Permission Sets</strong>.</td></tr>
           <tr><td>Permissions and Groups</td><td><strong>Assign Permission Sets</strong> for permission sets and groups. For public groups, the right to manage groups (normally <strong>Manage Users</strong>).</td></tr>
           <tr><td>Data Export &amp; Query</td><td>Nothing extra. It allows general-purpose SOQL, so assign it as carefully as you would Data Loader or Workbench.</td></tr>
-          <tr><td>Permission Risk</td><td><strong>View Setup and Configuration</strong>, to read permission sets and their assignments.</td></tr>
+          <tr><td>Impact Analysis, Permission Risk</td><td><strong>View Setup and Configuration</strong>.</td></tr>
           <tr><td>All other tools</td><td>Nothing extra.</td></tr>
         </tbody>
       </table>
@@ -470,7 +468,7 @@ sf project deploy start --target-org myorg</code></pre>
 </footer>
 
 <script>
-const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0},{"id":"createRecords","title":"Create Records","start":26.25},{"id":"dataExport","title":"Data Export & Query","start":68.91},{"id":"dataMasking","title":"Data Masking","start":141.44},{"id":"schemaExplorer","title":"Schema Explorer","start":177.48},{"id":"relationshipMap","title":"Relationship Map","start":201.13},{"id":"fieldCreator","title":"Field Creator","start":226.19},{"id":"picklistManager","title":"Picklist Manager","start":268.39},{"id":"impactAnalysis","title":"Impact Analysis","start":300.75},{"id":"translationFinder","title":"Translation Finder","start":325.53},{"id":"permissionsGroups","title":"Permissions and Groups","start":344.95},{"id":"flsMatrix","title":"FLS Matrix","start":372.32},{"id":"orgChart","title":"Org Chart","start":401.27},{"id":"recordAccess","title":"Record Access Inspector","start":425.08},{"id":"userComparison","title":"User Comparison","start":445.61},{"id":"permissionRisk","title":"Permission Risk","start":471.68},{"id":"limitsLicenses","title":"Limits and Licenses","start":507.09},{"id":"tabSettings","title":"Tab Settings","start":525.08}];
+const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0.0},{"id":"createRecords","title":"Create Records","start":29.16},{"id":"dataExport","title":"Data Export & Query","start":74.96},{"id":"dataMasking","title":"Data Masking","start":152.71},{"id":"schemaExplorer","title":"Schema Explorer","start":186.69},{"id":"relationshipMap","title":"Relationship Map","start":207.54},{"id":"fieldCreator","title":"Field Creator","start":229.3},{"id":"picklistManager","title":"Picklist Manager","start":272.67},{"id":"impactAnalysis","title":"Impact Analysis","start":302.92},{"id":"translationFinder","title":"Translation Finder","start":323.73},{"id":"permissionsGroups","title":"Permissions and Groups","start":349.28},{"id":"flsMatrix","title":"FLS Matrix","start":376.82},{"id":"orgChart","title":"Org Chart","start":404.53},{"id":"recordAccess","title":"Record Access Inspector","start":425.09},{"id":"userComparison","title":"User Comparison","start":445.32},{"id":"permissionRisk","title":"Permission Risk","start":472.97},{"id":"limitsLicenses","title":"Limits and Licenses","start":507.62},{"id":"tabSettings","title":"Tab Settings","start":524.63}];
 const video = document.getElementById('video');
 const list = document.getElementById('chapterList');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -501,7 +499,7 @@ document.querySelectorAll('.watch[data-chapter]').forEach((b) => {
 });
 
 // Setup video: same chapter list and Watch buttons, separate player.
-const SETUP_CHAPTERS = [{"id":"intro","title":"Introduction","start":0},{"id":"access","title":"Give people access","start":11.16},{"id":"admin","title":"Grant extra system permissions","start":80.07},{"id":"tabs","title":"Choose which tools appear","start":174.74},{"id":"result","title":"Check the result","start":214.12}];
+const SETUP_CHAPTERS = [{"id":"intro","title":"Introduction","start":0.0},{"id":"access","title":"Give people access","start":12.45},{"id":"admin","title":"Grant the admin permissions","start":65.55},{"id":"tabs","title":"Choose which tools appear","start":108.78},{"id":"result","title":"Check the result","start":146.6}];
 const setupVideo = document.getElementById('setupVideo');
 const setupList = document.getElementById('setupChapterList');
 const setupById = Object.fromEntries(SETUP_CHAPTERS.map((c) => [c.id, c]));

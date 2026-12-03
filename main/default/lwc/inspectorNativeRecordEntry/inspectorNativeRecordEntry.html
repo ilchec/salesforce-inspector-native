@@ -209,6 +209,7 @@
               label={editModeToggleLabel}
               icon-name="utility:edit"
               onclick={handleToggleEditMode}
+              disabled={isEditToggleDisabled}
             ></lightning-button>
             <lightning-button
               label={deleteSelectedButtonLabel}
@@ -266,6 +267,9 @@
               onclick={handleViewModeChange}
             ></lightning-button>
           </lightning-button-group>
+        </div>
+        <div lwc:if={accessNotice} class="slds-text-body_small slds-text-color_weak matching-by-line access-notice">
+          <lightning-icon icon-name="utility:lock" size="xx-small" class="slds-m-right_xx-small"></lightning-icon>{accessNotice}
         </div>
         <div lwc:if={hasMatchFields} class="slds-text-body_small slds-text-color_weak matching-by-line">
           Matching by: {matchFieldSummary}
@@ -357,6 +361,12 @@
               </template>
             </tbody>
           </table>
+        </div>
+
+        <div lwc:if={showPager} class="grid-pager slds-m-top_x-small">
+          <lightning-button-icon icon-name="utility:chevronleft" alternative-text="Previous page" onclick={handlePreviousPage} disabled={isFirstPage}></lightning-button-icon>
+          <span class="slds-text-body_small">{pageSummary}</span>
+          <lightning-button-icon icon-name="utility:chevronright" alternative-text="Next page" onclick={handleNextPage} disabled={isLastPage}></lightning-button-icon>
         </div>
 
         <div lwc:if={hasNoRows} class="slds-text-align_center slds-text-color_weak slds-p-around_medium">

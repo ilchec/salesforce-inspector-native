@@ -7,6 +7,26 @@
 - Added a security policy (private vulnerability reporting) and a CI workflow that runs the Jest
   tests on every push and pull request.
 - `jsconfig.json` and editor settings are no longer tracked; they are generated per machine.
+- **New: Salesforce Inspector Native Admin permission set.** Assign it with the base permission set
+  to people who administer the org with the app. It adds Customize Application, Modify Metadata,
+  Manage Profiles and Permission Sets, Assign Permission Sets and View Setup, with no object or
+  record access.
+- Admin tools check the user's permissions first and name the missing permission (and the Admin
+  permission set) instead of failing with a platform error.
+- **Fixed:** Field Creator, Picklist Manager and Impact Analysis failed for users without View All
+  Data or Modify All Data, because the Tooling API hides `CustomField` from them. Field Creator and
+  Picklist Manager now use the Metadata API, and Impact Analysis looks up Ids through
+  `FieldDefinition`/`EntityDefinition`.
+- **Fixed:** deleting or editing a record you have no sharing access to said "Unknown error". It
+  now says you don't have permission and who usually does. Edit and Delete are disabled, with a
+  note, on objects you can't edit or delete.
+- **Fixed:** Create Records rejected website values without `https://` (such as `example.com`), with
+  the error "Website — null". URL fields now accept any text, as Salesforce does.
+- Data Export & Query shows up to 10,000 rows (was 200), 100 per page. Data Masking handles up to
+  10,000 records per run (was 200).
+- Code comments describe what the code does, without history.
+- Re-recorded the demo and setup videos against the current version. The setup video assigns the
+  bundled Admin permission set instead of editing system permissions by hand.
 
 ## 0.9.0 - 2026-12-03
 

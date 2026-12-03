@@ -1,15 +1,8 @@
 /**
- * Read-only org-level usage info for the Limits and Licenses tab: license consumption (mirrors
- * Company Information's own User Licenses / Permission Set Licenses sections) and org limits
- * (mirrors Salesforce Inspector Reloaded's Limits page). Both are plain, standard Apex - UserLicense
- * and PermissionSetLicense are normal queryable objects, and System.OrgLimits.getMap() is the
- * standard Apex-native way to read org limits - no SOQL, no callout, nothing sensitive to gate
- * behind an extra permission the way field/permission writes are.
+ * Org usage for the Limits and Licenses tab: user and permission set license consumption
+ * (UserLicense, PermissionSetLicense) and org limits (System.OrgLimits.getMap()).
  *
- * Neither method is cacheable, unlike the other read-only Apex in this app - usage numbers exist
- * specifically to show *current* state, and an @AuraEnabled(cacheable=true) wire could otherwise
- * show a stale count from earlier in the session. Both tabs call their method imperatively and
- * offer an explicit Refresh action instead.
+ * Not cacheable: the tabs show current numbers and call these imperatively, with a Refresh button.
  */
 public with sharing class InspectorNativeOrgInfo {
     public class LicenseUsage {
@@ -25,8 +18,7 @@ public with sharing class InspectorNativeOrgInfo {
         public String status;
     }
 
-    // TotalLicenses > 0 filters out license types this org isn't provisioned for at all - same
-    // "don't show N/A rows" filtering Company Information's own licensing section applies.
+    // TotalLicenses > 0 leaves out license types the org isn't provisioned for.
     @AuraEnabled
     public static List<LicenseUsage> getLicenseUsage() {
         List<LicenseUsage> usages = new List<LicenseUsage>();
@@ -56,8 +48,7 @@ public with sharing class InspectorNativeOrgInfo {
 
     private class LicenseUsageByUsageDesc implements Comparator<LicenseUsage> {
         public Integer compare(LicenseUsage a, LicenseUsage b) {
-            // Cross-multiplied rather than dividing, so this never has to worry about integer
-            // division truncating two different usages down to the same rounded percentage.
+            // Cross-multiplied so integer division can't round two different usages to the same value.
             Long left = (Long) b.used * a.total;
             Long right = (Long) a.used * b.total;
             return left > right ? 1 : (left < right ? -1 : 0);
@@ -73,9 +64,7 @@ public with sharing class InspectorNativeOrgInfo {
         public Integer max;
     }
 
-    // getLimit() == 0 means this limit doesn't apply to the org at all (e.g. a Bulk API limit in an
-    // org without that feature) - excluded the same way the zero-license rows above are, rather than
-    // showing a meaningless "0 / 0" gauge.
+    // getLimit() == 0 means the limit doesn't apply to this org; those are left out.
     @AuraEnabled
     public static List<OrgLimitUsage> getOrgLimits() {
         List<OrgLimitUsage> usages = new List<OrgLimitUsage>();

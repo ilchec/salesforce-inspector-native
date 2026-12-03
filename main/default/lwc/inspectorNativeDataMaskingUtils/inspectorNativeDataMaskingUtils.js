@@ -1,23 +1,13 @@
 /**
- * Pure functions behind the Data Masking tab. Reuses this app's existing record-entry mutation
- * builders (buildUpsertMutation/extractSaveResults, from inspectorNativeRecordEntryUtils - the same
- * ones Query Records already trusts) rather than duplicating that logic - this file only builds the
- * masking-specific pieces: which fields are eligible, the (optionally filtered) read query, and the
- * fake replacement values themselves.
+ * Pure functions behind the Data Masking tab: which fields can be masked, the filtered read query,
+ * and the fake replacement values. Saving uses buildUpsertMutation and extractSaveResults from
+ * inspectorNativeRecordEntryUtils.
  *
- * `dataType`/`updateable` are both confirmed real UI API FieldInfo properties (see
- * inspectorNativeSchemaExplorerUtils's own doc comment for the verification story).
- *
- * The filter read query is the first place in this package that builds raw SOQL text client-side
- * with a *user-typed* value interpolated into it (every other SOQL/GraphQL builder here only ever
- * interpolates field/object API names, which come from constrained dropdowns, not free text) - see
- * escapeSoqlValue/escapeSoqlLikeValue's own doc comments for the SOQL-injection-relevant escaping
- * that exists specifically because of that.
+ * Filter values are user-typed and go into SOQL text, so they are escaped (escapeSoqlValue,
+ * escapeSoqlLikeValue) or validated (dates, numbers).
  */
 
-// Deliberately narrow - text-ish/contact-detail types only. A formula, picklist, or system field
-// either can't be written to at all or would need a type-appropriate generator this tool doesn't
-// offer; skipping them here means the field picker never offers a selection that would fail later.
+// Text and contact-detail types only; other types have no generator here or can't be written.
 const MASKABLE_DATA_TYPES = new Set(['String', 'TextArea', 'Email', 'Phone']);
 
 /** Every updateable field on the object whose type this tool knows how to mask, sorted by label. */
@@ -29,11 +19,7 @@ export function filterMaskableFields(objectInfo) {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-// Filter fields aren't limited to maskable types (the whole point is usually to scope by something
-// you're *not* masking, e.g. a status/environment flag) - but a few types are excluded because
-// buildFilterCondition below doesn't have a correct SOQL literal form for them (DateTime needs a
-// full ISO literal this tool doesn't collect via a plain date input, compound/encrypted types
-// aren't filterable via a simple equality/contains comparison at all).
+// Filters can use any field except these types, which have no simple SOQL equality literal here.
 const EXCLUDED_FILTER_DATA_TYPES = new Set(['DateTime', 'Address', 'Location', 'Base64', 'EncryptedString', 'MultiPicklist']);
 
 /** Every field on the object usable as a filter condition, sorted by label - see the exclusion note above. */
@@ -49,20 +35,14 @@ const NUMERIC_FILTER_DATA_TYPES = new Set(['Double', 'Int', 'Currency', 'Percent
 const DATE_LITERAL_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Text-ish types are the only ones "contains" (a SOQL LIKE) makes sense for - every other type
- * offers only "equals" as an operator, both client-side (see the component's operatorOptions) and
- * here (buildFilterCondition ignores operator entirely for non-text types).
+ * Whether "contains" (SOQL LIKE) is offered for a type; other types only get "equals".
  */
 export function isContainsEligible(dataType) {
   return !NUMERIC_FILTER_DATA_TYPES.has(dataType) && dataType !== 'Boolean' && dataType !== 'Date';
 }
 
-// SOQL string literals are single-quoted; a backslash or an embedded single quote in untrusted
-// input must be escaped or it breaks out of the literal - this is a real SOQL-injection-relevant
-// spot (the filter value is user-typed, then interpolated directly into a SOQL string this tool
-// sends to InspectorNativeSoqlRunner.runQuery, which executes it as-is). Backslash is escaped
-// first, deliberately, so a raw backslash immediately before a quote can't neutralize the quote's
-// own escaping.
+// Escapes a user-typed value for a single-quoted SOQL literal. Backslash first, so a backslash
+// before a quote can't cancel the quote's escaping.
 export function escapeSoqlValue(rawValue) {
   return String(rawValue).replaceAll('\\', '\\\\').replaceAll("'", "\\'");
 }
@@ -73,10 +53,8 @@ export function escapeSoqlLikeValue(rawValue) {
 }
 
 /**
- * Builds one filter's own SOQL condition fragment, formatting the value as the field's dataType
- * requires - SOQL Boolean/numeric/Date literals are unquoted, everything else is a quoted, escaped
- * string. "contains" always renders as a LIKE regardless of what's passed for other types (see
- * isContainsEligible - the UI never offers it for a type where that wouldn't make sense).
+ * One filter's SOQL condition. Boolean, number and date literals are unquoted (and validated);
+ * everything else is a quoted, escaped string. "contains" renders as LIKE.
  */
 export function buildFilterCondition(filter) {
   const { fieldApiName, dataType, operator, value } = filter;
@@ -91,22 +69,14 @@ export function buildFilterCondition(filter) {
     return `${fieldApiName} = ${Number.isNaN(parsed) ? 'null' : parsed}`;
   }
   if (dataType === 'Date') {
-    // A SOQL Date literal is unquoted, so this can't lean on escapeSoqlValue's quote-escaping the
-    // way every other branch does - an unvalidated value here would be a real SOQL-injection path.
-    // lightning-input type="date" normally guarantees a plain YYYY-MM-DD string, but that's a
-    // client-side UI constraint, not something enforced between here and the query this tool sends
-    // - so it's re-validated against that exact shape here regardless of what actually produced the
-    // value, falling back to the always-safe "null" literal (matching the numeric branch's own
-    // fallback) rather than ever passing an unvalidated string straight into the query unescaped.
+    // Date literals are unquoted, so the value must match YYYY-MM-DD; anything else becomes null.
     return DATE_LITERAL_PATTERN.test(value) ? `${fieldApiName} = ${value}` : `${fieldApiName} = null`;
   }
   return `${fieldApiName} = '${escapeSoqlValue(value)}'`;
 }
 
 /**
- * "Fetch N records with just these fields" SOQL, optionally narrowed by a set of filter conditions
- * ANDed together - the entire filtering mechanism this tool offers (no OR, no grouping), matching
- * the same "start narrow" scope Data Export's own filter-free read uses as its baseline.
+ * SOQL selecting the given fields, with the filters ANDed together and a LIMIT.
  */
 export function buildMaskingSoql(objectApiName, fieldApiNames, maxRows, filters) {
   const whereClause = filters && filters.length ? ` WHERE ${filters.map(buildFilterCondition).join(' AND ')}` : '';
@@ -114,11 +84,9 @@ export function buildMaskingSoql(objectApiName, fieldApiNames, maxRows, filters)
 }
 
 /**
- * A deterministic, built-in fake value for one field on one row - index is the row's 1-based
- * position in the result set, so values stay unique across rows (important for fields that might
- * carry a uniqueness constraint, like Email) and reproducible across re-previewing the same query.
- * Field API name (not just its dataType) decides whether a "name"-flavored value is used, since the
- * UI API's dataType alone can't distinguish a Name field from any other plain String field.
+ * A deterministic fake value for one field on one row. index is the row's 1-based position, so
+ * values are unique per row (for unique fields like Email) and stable across previews. The field
+ * API name decides whether a name-like value is used.
  */
 export function generateMaskedValue(field, index) {
   if (field.dataType === 'Email') {
@@ -134,10 +102,8 @@ export function generateMaskedValue(field, index) {
 }
 
 /**
- * Builds one preview row per queried record: its Id, and one { apiName, label, original, masked }
- * cell per selected field - side by side, so a reviewer can see exactly what's about to change
- * before Apply is ever clicked. A blank original stays blank (masked: null): masking scrubs real
- * values, it shouldn't invent data in fields that were empty.
+ * One preview row per record: its Id and an { apiName, label, original, masked } cell per field.
+ * A blank original stays blank (masked: null).
  */
 export function buildPreviewRows(records, fields) {
   return records.map((record, index) => ({
@@ -165,9 +131,7 @@ export function buildMaskingRows(previewRows) {
 }
 
 /**
- * Every preview row maps to itself - Data Masking only ever updates records it just queried
- * (real, already-existing Ids), never creates new ones, so buildUpsertMutation's create/update
- * branch always takes the update path here.
+ * Each preview row maps to its own Id, so buildUpsertMutation updates every row.
  */
 export function buildMatchedIdMap(previewRows) {
   return new Map(previewRows.map((row) => [row.id, row.id]));

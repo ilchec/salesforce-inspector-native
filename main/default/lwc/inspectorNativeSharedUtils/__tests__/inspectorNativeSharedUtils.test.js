@@ -55,6 +55,11 @@ describe('buildFieldModelForEdit', () => {
   it('returns null for a field not present in objectInfo', () => {
     expect(buildFieldModelForEdit('NotAField', objectInfo, {}, {})).toBeNull();
   });
+
+  it('uses a text input for URL fields, so values without a scheme are accepted', () => {
+    const info = { fields: { Website: { label: 'Website', dataType: 'Url', createable: true, updateable: true } } };
+    expect(buildFieldModelForEdit('Website', info, { Website: 'example.com' }, {}).type).toBe('text');
+  });
 });
 
 describe('buildRelationshipFieldModel', () => {

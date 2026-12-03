@@ -20,9 +20,13 @@ package does. For installing and using the app, start with the [README](../READM
 - **Stage, review, then write.** Every tool that changes data or metadata stages the change first
   and writes only on an explicit Save/Apply/Deploy. The one exception - Data Export & Query's
   Delete Selected - always asks for confirmation.
-- **Tooling API without setup.** The four classes that need the Tooling API call the org's own
-  domain using a session ID read from a tiny internal Visualforce page (`InspectorNativeSessionId`),
-  so no Remote Site Setting, Named Credential or Connected App is needed.
+- **Tooling and Metadata API without setup.** The classes that call the Tooling API or the
+  Metadata API call the org's own domain using a session ID read from a tiny internal Visualforce
+  page (`InspectorNativeSessionId`), so no Remote Site Setting, Named Credential or Connected App is
+  needed.
+- **Clear permission errors.** Admin actions check the user's permission first
+  (`InspectorNativeAccess`) and say which permission is missing, instead of failing with a platform
+  error.
 
 ## Tab by tab
 
@@ -52,9 +56,10 @@ package does. For installing and using the app, start with the [README](../READM
     automatically, as SOQL requires, and a note says so. The live SOQL preview can be run or opened
     in the editor ("Edit as SOQL").
 
-  Both run through `InspectorNativeSoqlRunner.runQuery` (user mode). Record queries get a display
-  LIMIT of 201 added (or a larger user LIMIT lowered) so the extra row shows there is more; the first
-  200 open in the same Field View/Table View grid Create Records uses (`inspectorNativeRecordEntry`
+  Both run through `InspectorNativeSoqlRunner.runQuery` (user mode). Record queries load up to
+  10,000 rows, paged by Id in requests of 2,000 when the query allows it (otherwise one request with
+  a display LIMIT), and show them 100 per page in the same Field View/Table View grid Create Records
+  uses (`inspectorNativeRecordEntry`
   in `queryMode`): read-only until **Edit**, each edited row saved as an update against its own Id,
   **Export CSV** of the grid as it is, and **Delete Selected**. Parent fields (`Account.Owner.Name`)
   are flattened to dot-path keys server-side and render as read-only columns; child subqueries run
@@ -88,77 +93,38 @@ package does. For installing and using the app, start with the [README](../READM
   **Lookup and Master-Detail relationship fields aren't supported** - they need a referenceTo object
   picker, delete-constraint choices, and junction-object rules, a bigger commitment than the rest.
 
-  Each field is deployed via its own synchronous Tooling API callout - one HTTP request per field,
-  POSTing to `/services/data/vNN.0/tooling/sobjects/CustomField/` on the org's own domain, with the
-  real success/failure (and the actual Tooling API error message on failure) known immediately.
-  Authentication is not `UserInfo.getSessionId()` (unreliable for REST/Tooling API use from a
-  Lightning-invoked Apex context) - instead `InspectorNativeFieldCreator` renders a tiny internal
-  Visualforce page (`InspectorNativeSessionId`, just `{!$Api.Session_ID}`) and reads the session ID
-  back via `PageReference.getContent()`.
+  Each field is created with its own synchronous Metadata API `createMetadata` call
+  (`InspectorNativeMetadataApi`, SOAP on the org's own domain), so each field's success or failure,
+  with the API's error message, is known immediately. The session ID comes from the internal
+  Visualforce page `InspectorNativeSessionId` (just `{!$Api.Session_ID}`), read with
+  `PageReference.getContent()`, because `UserInfo.getSessionId()` from a Lightning context isn't
+  accepted by the API. Needs Customize Application and Modify Metadata.
 - **Picklist Manager tab** - pick an object, then a custom picklist field on it, and view every
   value (active and inactive), add new ones, activate/deactivate existing ones, rename them, and
-  reorder them (Move Up/Down, one adjacent swap at a time - not free drag-and-drop) - instead of
-  hunting through Setup's per-object Field-Level detail page. Same Tooling API callout shape as
-  Field Creator (GET the field's full metadata, PATCH the whole definition back - the Tooling API
-  doesn't support a partial update); reordering has no server-side concept of its own, since Save
-  already always sends the complete value list in whatever order it's currently in. Scoped to custom
-  picklist fields only - a standard field's picklist, or a custom field built on a shared Global
-  Value Set, lives in a differently-shaped Tooling object this tool doesn't support yet, and
-  surfaces as a clear error rather than a confusing parse failure. A value's "default" flag is shown
-  but not editable here - changing which value defaults is a more consequential, separate action.
+  reorder them (Move Up/Down). The field is read with the Metadata API's `readMetadata`
+  (`InspectorNativeMetadataApi.read`), and Save sends the whole field back with `updateMetadata`,
+  with the `<value>` entries replaced by the edited list in its current order. Scoped to custom
+  picklist fields with their own value set; a field built on a Global Value Set gets a clear error.
+  A value's default flag is shown but not editable. Needs Customize Application and Modify Metadata.
 
-  **"Rename" edits a value's Label only - the Value column itself is never editable once a row
-  exists.** Confirmed via research that this is the real, safe distinction Salesforce itself draws:
-  renaming (the label) leaves every existing record pointing at the same underlying value,
-  unaffected - only what's displayed changes. Changing the underlying value itself is a different,
-  much riskier operation the API doesn't auto-migrate existing records for (unlike Setup's own
-  "Replace" flow, which runs as a background job specifically to handle that migration) - not
-  offered here, on either new or existing rows, to keep the mental model simple and avoid two
-  different code paths for "how a value gets its Value."
+  **Rename edits a value's label only; the Value (API name) of an existing row can't be changed.**
+  Renaming a label leaves existing records unchanged. Changing the API name would need Setup's
+  Replace flow to migrate records, which the API doesn't offer.
 
-  **Saving (any edit, first confirmed on a reorder) could fail with "Cannot deserialize instance of
-  complexvalue from VALUE_NULL..." - confirmed live and fixed.** Saving works by re-fetching a
-  field's full Tooling API metadata and PATCHing the whole thing back with only the value list
-  swapped out (see below) - but a GET response routinely includes fields with an explicit JSON
-  `null` for anything not applicable to a plain Picklist field (length, precision, scale, and the
-  like), and the PATCH deserializer rejects an explicit null for at least one of those same fields
-  rather than accepting it back the way GET produced it. This is a known category of Tooling API
-  round-trip gotcha (a similar case is documented elsewhere: a value set's own `valueSettings` needs
-  an explicit `[]` instead of `null` on PATCH) - the fix recursively drops every null-valued key
-  from the metadata before sending it, the general-purpose version of that same fix, rather than
-  chasing down and special-casing the one specific field that happened to trigger this error.
-
-  **No "Delete Value" action, in-tool or link-out** - confirmed via research that the Tooling/
-  Metadata API can't actually delete a picklist value at all, only deactivate one (already offered
-  via the Active toggle above). A real delete, optionally migrating existing records to a
-  replacement value, is a Setup-UI-only action that runs as an async background job with an email
-  notification when it finishes - nothing about that flow is exposed through the API. A link-out to
-  Setup's own field page was tried as a middle ground, but confirmed live not to work reliably
-  either, and was removed rather than kept as a broken button. Deactivating a value remains the
-  supported way to stop it from being selected going forward.
-
-  **A live report showed the Value/Label column blank for every row, while Active correctly
-  reflected each row's real state - confirmed and fixed.** `isActive`/`default` were the right JSON
-  keys coming back from the Tooling API's GET response, but `fullName`/`label` (the key names
-  documented for the Metadata API's *create*-payload `CustomValue` type, e.g. what
-  `InspectorNativeFieldCreator` itself uses when creating a new picklist field) weren't - a
-  temporary diagnostic confirmed the real key is `valueName`. The Tooling API's own JSON wire format
-  for a CustomField's inline value set genuinely differs from the Metadata API's create-payload
-  field names; it isn't the same schema reused both ways, as originally assumed. Also confirmed
-  live: a value's `isActive` can come back as JSON `null` rather than an explicit `true`/`false`
-  (matching `CustomValue`'s own documented default of active-unless-said-otherwise) - handled by
-  treating a null the same as active, not failing closed.
+  **There is no Delete Value action.** The Metadata API can only deactivate a value (the Active
+  toggle). Deleting a value, optionally replacing it on existing records, is only available in
+  Setup.
 - **Impact Analysis tab** - "what references this custom field/object" - Flows, Apex classes,
   layouts, and more, via Salesforce's own Dependency API. Pick an object, then either a custom field
   or toggle to analyze the whole object, and see every referencing component grouped by type.
   Results are real but not exhaustive, always shown with a persistent caveat banner: Reports aren't
   included at all, results are capped at 2,000 references, and Flow references are shown less
   completely than Apex/formula references - an empty result means nothing was *found*, not a
-  guarantee that nothing depends on it. Scoped to custom fields/objects only, same reasoning as
-  Picklist Manager above. Read-only (no DML anywhere in this tool), but still needs a Tooling API
-  callout to work at all - `MetadataComponentDependency` isn't queryable through plain Apex SOQL,
-  confirmed via research before building this, so it's a different risk tier than this app's other
-  read-only tools even though nothing here ever writes anything.
+  guarantee that nothing depends on it. Scoped to custom fields/objects only. Read-only.
+
+  The field or object Id comes from the Tooling API's `FieldDefinition.DurableId` or
+  `EntityDefinition.DurableId`, both readable with View Setup, and is then used to query
+  `MetadataComponentDependency` (also Tooling API; it isn't queryable from Apex SOQL).
 - **Translation Finder tab** - type text and see every place in the org's metadata it could be,
   grouped by type: Custom Label, Object, Field (label *or* help text - shown as separate matches so
   it's clear which one matched), and Picklist Value. Solves a specific Translation Workbench
@@ -170,8 +136,7 @@ package does. For installing and using the app, start with the [README](../READM
   text, not standard ones (Salesforce ships those translations itself). **Picklist Value matches are
   not scoped to custom fields** - Translation Workbench also lets you translate picklist values on
   standard fields (e.g. `Opportunity.StageName`'s own values), a different scope than Picklist
-  Manager's own edit-scope above (that one is about what the Tooling API can safely PATCH, not what
-  Translation Workbench can translate).
+  Manager's own edit scope above.
 
   Each result links somewhere useful, though not identically - there's no way to deep-link straight
   into a specific item's own Translation Workbench entry (it's a picker-based Setup UI: you land on
@@ -185,8 +150,7 @@ package does. For installing and using the app, start with the [README](../READM
   Setup detail pages don't have anything translation-related on them at all - not deep-linked to that
   specific field, but the right screen instead of making you hunt for it via Setup's own Quick Find.
 
-  Custom Labels are found via the same Tooling API `ExternalString` HTTP callout shape Field
-  Creator/Picklist Manager/Impact Analysis already use (own-domain, `InspectorNativeSessionId`
+  Custom Labels are found with a Tooling API `ExternalString` query (own-domain, `InspectorNativeSessionId`
   session bridge, no Remote Site Setting) - they're the one thing here not reachable through a plain
   Schema describe. Everything else (Object/Field/Picklist Value matches) comes from a live
   `Schema.getGlobalDescribe()` scan with no callout at all, the same mechanism
@@ -228,9 +192,9 @@ package does. For installing and using the app, start with the [README](../READM
   without touching anything; Apply is the only step that writes, and shows exactly what changed per
   record afterward. Field picker is restricted to updateable text/email/phone fields - a formula,
   picklist, or system field either can't be written to or would need a type-appropriate generator
-  this tool doesn't offer, so neither is ever offered as a masking target. Row count is capped at
-  200 - a write operation, not a read one, kept deliberately more modest than Data Export's much
-  higher read-only cap.
+  this tool doesn't offer, so neither is ever offered as a masking target. A run reads 200 records
+  by default and up to 10,000, written in batches of 100; the preview and result tables show the
+  first 100 rows.
 
   **An optional filter narrows which records get read (and therefore masked) in the first place** -
   pick any field on the object (not just the ones being masked - the point is usually to scope by
@@ -388,8 +352,15 @@ class behind it:
   describe of an object's readable fields for the editor's suggestions and the Query Builder.
   Read-only - `Database.query` can only ever execute a SELECT. Used by Data Export & Query, and
   reused as-is by Data Masking's own read step (a plain `SELECT` it builds client-side).
-- `InspectorNativeFieldCreator` - builds and POSTs a Tooling API `CustomField` payload per
-  requested field.
+- `InspectorNativeFieldCreator` - builds a `CustomField` definition per requested field and
+  creates it with `InspectorNativeMetadataApi.create`.
+- `InspectorNativeMetadataApi` - a small Metadata API SOAP client (`readMetadata`,
+  `createMetadata`, `updateMetadata`) on the org's own domain, with the session ID from
+  `InspectorNativeSessionId`. A SOAP fault becomes an `AuraHandledException` with the fault text.
+- `InspectorNativeAccess` - checks whether the running user has a system permission (through any
+  assigned permission set or the profile, or Modify All Data), and throws a readable
+  `AuraHandledException` naming the missing permission and the Admin permission set. Called at the
+  start of every admin action.
 - `InspectorNativeFieldPermissions` / `InspectorNativeFlsMatrix` - grant/revoke field-level and
   object-level access via plain SOQL/DML, no callout needed (`PermissionSet`, `FieldPermissions`,
   and `ObjectPermissions` are all normal queryable/DML-able objects).
@@ -402,14 +373,13 @@ class behind it:
   `UserId` and a single `RecordId`, only `RecordId`/the `Has*Access` fields/`MaxAccessLevel` may be
   selected, and `RecordId` must be explicitly in the SELECT list too even though it's already
   pinned in the WHERE clause.
-- `InspectorNativePicklistManager` - GETs then PATCHes a custom picklist field's full Tooling API
-  metadata to add/activate/deactivate its values. Same own-domain HTTP callout shape as
-  `InspectorNativeFieldCreator`.
-- `InspectorNativeDependencyAnalysis` - queries the Tooling API's Dependency API
-  (`MetadataComponentDependency`) for what references a custom field/object. Read-only (no DML
-  anywhere in this class), but still needs the same Tooling API HTTP callout as the two classes
-  above - confirmed via research that `MetadataComponentDependency` isn't queryable through plain
-  Apex SOQL at all, only through the Tooling API's own REST query endpoint.
+- `InspectorNativePicklistManager` - reads a custom picklist field with
+  `InspectorNativeMetadataApi.read`, and saves it back with `updateRecord` after replacing its
+  `<value>` entries.
+- `InspectorNativeDependencyAnalysis` - looks up the field's or object's Id from
+  `FieldDefinition`/`EntityDefinition.DurableId`, then queries `MetadataComponentDependency` for
+  what references it. Both are Tooling API queries over HTTP; `MetadataComponentDependency` isn't
+  queryable from Apex SOQL. Read-only.
 - `InspectorNativeUserComparison` - reads a user's directly-assigned Permission Sets, Permission Set
   Groups, Public Group membership, and Queue membership (`PermissionSetAssignment`/`GroupMember`,
   plain SOQL) for the User Comparison tab. Read-only, `with sharing`, no DML anywhere - same
@@ -419,27 +389,15 @@ class behind it:
   describe first (they vary by edition and API version). Read-only, no DML, no callout. Needs
   View Setup and Configuration to read permission sets and assignments.
 - `InspectorNativeTranslationSearch` - `search` for the Translation Finder tab. Custom Label matches
-  come from the Tooling API's `ExternalString` object over the same HTTP callout shape as
-  `InspectorNativeDependencyAnalysis`; Object/Field/Picklist Value matches come from a live
-  `Schema.getGlobalDescribe()` scan needing no callout at all, the same mechanism
-  `InspectorNativeObjectPicker` uses. Read-only, no DML anywhere - but the Custom Label half's
-  callout puts the whole class in the callout risk tier below, not the zero-callout one.
+  come from a Tooling API `ExternalString` query; Object/Field/Picklist Value matches come from a
+  `Schema.getGlobalDescribe()` scan. Read-only.
 
-Four classes here genuinely need the Tooling API callout (`InspectorNativeFieldCreator`,
-`InspectorNativePicklistManager`, `InspectorNativeDependencyAnalysis`,
-`InspectorNativeTranslationSearch`) - all reuse the same `InspectorNativeSessionId` Visualforce
-session bridge and own-domain endpoint, no Remote Site Setting needed for any of them.
-`InspectorNativeObjectPicker`, `InspectorNativeSoqlRunner`, `InspectorNativeOrgInfo`,
-`InspectorNativeRecordAccess`, `InspectorNativeUserComparison` and `InspectorNativePermissionRisk`
-are read-only, low-risk exceptions to the app's GraphQL-first convention.
-`InspectorNativeDependencyAnalysis`/`InspectorNativeTranslationSearch` are also read-only (no DML),
-but not the same zero-callout risk tier as those five - they make a real HTTP callout, even though
-neither ever writes anything. `InspectorNativeFieldCreator`,
-`InspectorNativeFieldPermissions`, `InspectorNativePermissionAssignment`, `InspectorNativeFlsMatrix`,
-and `InspectorNativePicklistManager` write to org schema/security instead - a created field, a
-permission grant, a group assignment, or an edited picklist value list all persist until someone
-explicitly reverses them, so these are worth granting access to (see "Setting it up") with more
-care than the read-only ones.
+`InspectorNativeFieldCreator`, `InspectorNativePicklistManager`, `InspectorNativeDependencyAnalysis`
+and `InspectorNativeTranslationSearch` make HTTP callouts (Metadata API or Tooling API) to the org's
+own domain with the `InspectorNativeSessionId` session; no Remote Site Setting is needed.
+`InspectorNativeFieldCreator`, `InspectorNativeFieldPermissions`, `InspectorNativePermissionAssignment`,
+`InspectorNativeFlsMatrix` and `InspectorNativePicklistManager` change org schema or security, and
+each checks the needed permission with `InspectorNativeAccess` first. The rest are read-only.
 
 ## Tab visibility
 
@@ -458,38 +416,28 @@ to hide.
 
 ## Setting it up
 
-1. Deploy the project (see the README's Quickstart) - this also deploys the bundled **Salesforce Inspector
-   Native** permission set.
-2. Assign that permission set to whoever should use the app: Setup → Permission Sets →
-   "Salesforce Inspector Native" → Manage Assignments → Add Assignment. It grants access to the app,
-   its tab, its Apex classes, and the internal Visualforce page - **not** object or field
-   permissions for any specific object. This app only ever works against whatever objects/fields the
-   assigned user can already create/query/update through their profile or other permission sets.
-   - Data Export & Query hands out general-purpose SOQL query access - assign this permission set the
-     same way you'd think about giving someone Data Loader or Workbench access, not as casually as a
-     single-purpose UI feature. Data Masking's own read step reuses that same access (it builds a
-     plain `SELECT` against whatever object/fields you pick), and its write step needs nothing beyond
-     the target fields' own Edit/FLS access the assigned user already has - same as any other data
-     write in this app, no extra system permission.
-   - Field Creator (both creating fields and its Permissions modal) and Picklist Manager both
-     additionally need the running user to hold the org-level **"Customize Application"** system
-     permission - a Salesforce platform rule for any schema change, which this permission set
-     deliberately doesn't include (grant it through a separate admin-only permission set). No Remote Site Setting or other manual Setup step is needed for either one's Tooling API
-     callout - both target the org's own domain, which doesn't require pre-authorization.
-   - Permissions and Groups needs **"Assign Permission Sets"** (for the Permission Set/Group half)
-     and the right to manage public groups (for the Public Group half - Salesforce has no separate
-     permission for that; in Setup it normally comes with **"Manage Users"**). A user missing one can still use the
-     tab for the half they do have rights to.
-   - FLS Matrix additionally needs **"Customize Application"** to save changes - the same rule Field
-     Creator/Picklist Manager need, since field-level security is a schema-adjacent setting.
-   - Permission Risk needs **"View Setup and Configuration"** to read permission sets and their
-     assignments.
-   - Limits and Licenses, Schema Explorer, Relationship Map, Org Chart, Record Access Inspector,
-     User Comparison, Impact Analysis, and Translation Finder need nothing beyond the base
-     permission set - all eight are read-only. Impact Analysis and Translation Finder both make a
-     Tooling API callout like Field Creator/Picklist Manager do, but since neither ever writes
-     anything, the "Customize Application" rule above doesn't apply to either.
-3. App Launcher → search "Salesforce Inspector Native".
+1. Deploy the project (see the README's Quickstart). This deploys two permission sets.
+2. Assign **Salesforce Inspector Native** to everyone who uses the app. It grants the app, its tab,
+   its Apex classes and the internal Visualforce page - **no** object, field or record access. The
+   app only works with the objects, fields and records the user can already reach through their
+   profile and other permission sets, and editing or deleting a record needs the usual access to
+   it.
+   - Data Export & Query gives general-purpose SOQL query access, like Data Loader or Workbench, so
+     assign it with the same care. Data Masking reads with the same access and writes with the
+     user's own edit access to the fields.
+3. Also assign **Salesforce Inspector Native Admin** to people who administer the org with the app.
+   It adds these system permissions, and no object or record access:
+
+   | Tools | Permission |
+   |---|---|
+   | Field Creator, Picklist Manager | Customize Application + Modify Metadata Through Metadata API Functions |
+   | FLS Matrix saving, Field Creator's field permissions | Manage Profiles and Permission Sets |
+   | Permissions and Groups | Assign Permission Sets (public groups need Manage Users, which the set doesn't include) |
+   | Impact Analysis, Permission Risk | View Setup and Configuration |
+
+   A user without one of these sees a message naming the missing permission instead of a platform
+   error. The other tabs are read-only and need only the base permission set.
+4. App Launcher → search "Salesforce Inspector Native".
 
 ## Package contents
 
@@ -523,7 +471,7 @@ to hide.
 | `inspectorNativeUserComparisonUtils` | Pure functions: building each user's GraphQL comparison query, flattening its response, building field-diff and set-diff rows, and filtering to differences only. |
 | `inspectorNativeDataMasking` | Data Masking tab content: object/field picker + optional filter builder + preview-then-apply flow, via `inspectorNativeDataMaskingUtils`. Calls `InspectorNativeSoqlRunner` (read) and `inspectorNativeRecordEntryUtils`'s mutation builders (write) directly - no Apex class of its own. |
 | `inspectorNativeDataMaskingUtils` | Pure functions: eligible-field filtering, the masking read query, the fake-value generators, and building the preview/mutation row shapes `inspectorNativeRecordEntryUtils`'s mutation builders expect. |
-| `inspectorNativePicklistManager` | Picklist Manager tab content: object/picklist-field picker + the value table (view/add/activate/deactivate/rename/reorder), via `inspectorNativePicklistManagerUtils`, calling `InspectorNativePicklistManager` (Apex) for the Tooling API read and save. |
+| `inspectorNativePicklistManager` | Picklist Manager tab content: object/picklist-field picker + the value table (view/add/activate/deactivate/rename/reorder), via `inspectorNativePicklistManagerUtils`, calling `InspectorNativePicklistManager` (Apex) for the Metadata API read and save. |
 | `inspectorNativePicklistManagerUtils` | Pure functions: filtering custom picklist fields, duplicate-value checks, and value list edits (toggle active, append new). |
 | `inspectorNativeDependencyAnalysis` | Impact Analysis tab content: object/field picker + whole-object toggle + grouped dependency results, via `inspectorNativeDependencyAnalysisUtils`, calling `InspectorNativeDependencyAnalysis` (Apex) for the Tooling API Dependency API read. |
 | `inspectorNativeDependencyAnalysisUtils` | Pure functions: filtering custom fields and grouping dependency results by referencing component type. |
@@ -533,9 +481,11 @@ to hide.
 | `InspectorNativeObjectPicker` (Apex) | Read-only, cacheable object lists (`getCreatableObjects`, `getQueryableObjects`). |
 | `InspectorNativeSoqlRunner` (Apex) | Read-only SOQL execution (records, aggregates, `COUNT()`) and field describes for Data Export & Query; also Data Masking's read step. |
 | `InspectorNativePermissionRisk` (Apex) | Who holds which dangerous system permission, through what, since when (`getRiskReport`) - for the Permission Risk tab. Read-only, no DML. |
-| `InspectorNativeFieldCreator` (Apex) | Builds and POSTs a Tooling API `CustomField` payload per requested field. |
+| `InspectorNativeFieldCreator` (Apex) | Builds a `CustomField` definition per requested field and creates it through `InspectorNativeMetadataApi`. |
+| `InspectorNativeMetadataApi` (Apex) | Metadata API SOAP client (`read`, `create`, `updateRecord`) on the org's own domain. |
+| `InspectorNativeAccess` (Apex) | Checks the running user's system permissions and throws a readable error naming a missing one. |
 | `InspectorNativeFieldSpec` (Apex) | One field to create - what `deployCustomFields`'s `fieldSpecsJson` parameter deserializes into. |
-| `InspectorNativeSessionId` (Visualforce page) | Internal session-ID bridge for Field Creator's Tooling API callout - renders `{!$Api.Session_ID}`, read back via `PageReference.getContent()`. Never navigated to directly. |
+| `InspectorNativeSessionId` (Visualforce page) | Internal session-ID bridge for the Metadata API and Tooling API callouts - renders `{!$Api.Session_ID}`, read back via `PageReference.getContent()`. Never navigated to directly. |
 | `InspectorNativeFieldPermissions` (Apex) | Lists assignable permission sets (`Type = 'Regular'` only) and grants field-level Read/Edit access - for the Permissions modal, shared by FLS Matrix. |
 | `InspectorNativeFieldPermissionGrant` (Apex) | One permission set's Read/Edit selection for a field - a parameter type for `grantFieldPermissions`. |
 | `InspectorNativePermissionAssignment` (Apex) | Lists assignable Permission Sets/Groups/Public Groups, searches users, performs bulk assignment. |
@@ -543,10 +493,11 @@ to hide.
 | `InspectorNativeFlsMatrix` (Apex) | Reads the full field x permission-set matrix plus object-level access, auto-grants object-level Read where a field grant needs it (`ensureObjectReadForFieldGrants`), and bulk-saves both (`saveFieldPermissions`). |
 | `InspectorNativeFlsGrant` (Apex) | One (field, permission set) cell's desired Read/Edit state - a parameter type for `saveFieldPermissions`. |
 | `InspectorNativeObjectPermissionGrant` (Apex) | One permission set's desired object-level access on the FLS Matrix's object - the other parameter type for `saveFieldPermissions`. |
-| `InspectorNativePicklistManager` (Apex) | GETs then PATCHes a custom picklist field's full Tooling API metadata to add/activate/deactivate its values (`getPicklistValues`, `savePicklistValues`) - for the Picklist Manager tab. Same Tooling API callout shape as `InspectorNativeFieldCreator`, reusing the same `InspectorNativeSessionId` session bridge. |
-| `InspectorNativeDependencyAnalysis` (Apex) | Queries the Tooling API's Dependency API for what references a custom field/object (`getFieldReferences`, `getObjectReferences`) - for the Impact Analysis tab. Read-only, but still needs the Tooling API callout - `MetadataComponentDependency` isn't queryable through plain Apex SOQL. |
-| `InspectorNativeTranslationSearch` (Apex) | Free-text lookup across Custom Labels (Tooling API `ExternalString` callout), and Objects/Fields/Picklist Values (`Schema.getGlobalDescribe()` scan, no callout) (`search`) - for the Translation Finder tab. Read-only, results capped at 100. |
+| `InspectorNativePicklistManager` (Apex) | Reads a custom picklist field through the Metadata API and saves its edited value list (`getPicklistValues`, `savePicklistValues`) - for the Picklist Manager tab. |
+| `InspectorNativeDependencyAnalysis` (Apex) | Looks up a custom field's or object's Id (`FieldDefinition`/`EntityDefinition.DurableId`) and queries the Tooling API's `MetadataComponentDependency` for what references it (`getFieldReferences`, `getObjectReferences`) - for the Impact Analysis tab. Read-only. |
+| `InspectorNativeTranslationSearch` (Apex) | Free-text lookup across Custom Labels (Tooling API `ExternalString` query), and Objects/Fields/Picklist Values (`Schema.getGlobalDescribe()` scan) (`search`) - for the Translation Finder tab. Read-only, results capped at 100. |
 | `InspectorNativeUserComparison` (Apex) | Reads a user's directly-assigned Permission Sets, Permission Set Groups, Public Group membership, and Queue membership (`getUserAssignments`) - for the User Comparison tab. Read-only, no DML. |
 | Custom Tab / Custom Application (`Salesforce_Inspector_Native`) | App Launcher entry point. |
 | Permission Set (`Salesforce_Inspector_Native`) | Grants the app, its tab, all Apex classes, and access to the `InspectorNativeSessionId` Visualforce page - deliberately no object/field permissions, see "Setting it up" above. |
+| Permission Set (`Salesforce_Inspector_Native_Admin`) | Added on top of the base set for admins: Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets, View Setup and related permissions. No object or record access. |
 | `inspectorNativeCsvUtils`, `inspectorNativeQueryBridge`, `inspectorNativeRecordEntryUtils`, `inspectorNativeSharedUtils`, `inspectorNativeMapping`, `inspectorNativeFormField` | Supporting bundles for the grid: CSV parsing/mapping, the GraphQL query-to-Promise bridge, column/mutation-building utilities, shared toast/navigation/field-model helpers, the CSV-to-field mapping dialog, and the typed form-field renderer. |

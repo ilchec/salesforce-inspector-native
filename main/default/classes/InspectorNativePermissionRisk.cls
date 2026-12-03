@@ -1,19 +1,14 @@
 /**
- * Data for the Permission Risk tab: which active users hold a "dangerous" system permission, where
- * it comes from (profile, permission set or permission set group), and since when. The tab rates
- * each row red/amber/green client-side (inspectorNativePermissionRiskUtils), so thresholds can be
- * changed without another server round trip.
+ * Data for the Permission Risk tab: which active users hold a dangerous system permission, where it
+ * comes from (profile, permission set or permission set group), and since when. The tab rates each
+ * row red/amber/green client-side (inspectorNativePermissionRiskUtils).
  *
- * Apex because the UI API doesn't expose PermissionSet or PermissionSetAssignment, and the set of
- * permission fields to query has to be checked against this org's describe first (fields vary by
- * edition, licenses and API version). Read-only: no DML, no callouts. Queries run in user mode, so
- * the running user needs to be able to see permission sets and users (View Setup and
- * Configuration).
+ * The permission fields queried are checked against this org's PermissionSet describe first, since
+ * they vary by edition, licenses and API version. Read-only; queries run in user mode.
  *
- * "Held since" is the assignment's SystemModstamp. PermissionSetAssignment has no CreatedDate;
- * SystemModstamp is when the assignment was made, or last changed (e.g. its expiry date edited), so
- * it's a lower bound on how long the user has held the permission. For profile-granted permissions
- * it's when the user got the profile.
+ * "Held since" is the assignment's SystemModstamp (PermissionSetAssignment has no CreatedDate): when
+ * the assignment was made or last changed, so a lower bound. For profile-granted permissions it's
+ * when the user got the profile.
  */
 public with sharing class InspectorNativePermissionRisk {
     // A cap on assignment rows so a very large org can't blow the heap; the tab says when it's hit.
@@ -174,9 +169,8 @@ public with sharing class InspectorNativePermissionRisk {
         return report;
     }
 
-    // A user counts as an admin when their profile grants Modify All Data - the usual definition of
-    // "System Administrator". Permission sets don't make someone an admin here: a permission set
-    // granting Modify All Data to a non-admin is exactly what this tab should flag.
+    // A user counts as an admin when their profile grants Modify All Data. A permission set granting
+    // Modify All Data doesn't make someone an admin here: that is what this tab should flag.
     private static Set<Id> findAdminUserIds(List<PermissionSetAssignment> assignments, Map<Id, PermissionSet> riskySets) {
         Set<Id> adminUserIds = new Set<Id>();
         for (PermissionSetAssignment assignment : assignments) {

@@ -1,14 +1,10 @@
 /**
- * Pure functions behind the Translation Finder tab: grouping InspectorNativeTranslationSearch's flat
- * result list by itemType for the tab's grouped tables, and building each result's "View in Setup"
- * link where one actually exists.
+ * Pure functions behind the Translation Finder tab: grouping results by type and building each
+ * result's link.
  */
 
 /**
- * Groups a flat list of search results into one section per itemType ('Custom Label', 'Object',
- * 'Field', 'Picklist Value'), each sorted by matchedText, sections themselves sorted by type - same
- * shape as inspectorNativeDependencyAnalysisUtils.groupReferencesByType, since both tabs render a
- * grouped-by-type table list.
+ * Groups results into one section per itemType, sorted by type, each sorted by matchedText.
  */
 export function groupResultsByType(results) {
   const byType = new Map();
@@ -34,16 +30,9 @@ export function groupResultsByType(results) {
 const TRANSLATION_WORKBENCH_URL = '/lightning/setup/LabelWorkbenchTranslate/home';
 
 /**
- * Custom Label links to its own record detail page, via its raw record Id (`/{id}`) - not a guessed
- * Setup page name, just the universal Salesforce record-Id routing every record Id resolves through
- * regardless of object type. That detail page has its own per-language "Override" related list,
- * where a translation for that specific label is added directly - no separate Translation Workbench
- * wizard needed for a single already-known label.
- *
- * Object links to its own Setup object detail page, same pattern Schema Explorer's own
- * buildFieldSetupUrl already uses for fields. Field/Picklist Value link to Translation Workbench
- * itself (see TRANSLATION_WORKBENCH_URL) rather than the field's own Setup detail page - that's
- * where a field label/help text/picklist value translation actually gets entered.
+ * A custom label links to its record page (/{id}), where translations are added as overrides.
+ * An object links to its Object Manager page. Fields and picklist values link to Translation
+ * Workbench (TRANSLATION_WORKBENCH_URL), where their translations are entered.
  */
 export function buildResultSetupUrl(result) {
   if (!result) {

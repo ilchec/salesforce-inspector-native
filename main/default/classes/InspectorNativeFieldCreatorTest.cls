@@ -1,15 +1,21 @@
 @IsTest
 private class InspectorNativeFieldCreatorTest {
-    // buildPayload is @TestVisible and asserted on directly for the type-specific mapping logic
-    // (the interesting part); deployCustomFields/the actual callout is exercised separately via
-    // HttpCalloutMock, since that's the standard, supported way to test Apex HTTP callouts without
-    // a real network call.
+    // buildPayload is tested directly for the per-type mapping; deployCustomFields is tested with a
+    // mocked Metadata API response.
+
+    private static String createResponse(String resultXml) {
+        return '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"'
+            + ' xmlns="http://soap.sforce.com/2006/04/metadata"><soapenv:Body><createMetadataResponse><result>' + resultXml
+            + '</result></createMetadataResponse></soapenv:Body></soapenv:Envelope>';
+    }
 
     private class SuccessMock implements HttpCalloutMock {
+        public String lastRequestBody;
         public HttpResponse respond(HttpRequest request) {
+            lastRequestBody = request.getBody();
             HttpResponse response = new HttpResponse();
-            response.setStatusCode(201);
-            response.setBody('{"id":"00N000000000001AAA","success":true,"errors":[]}');
+            response.setStatusCode(200);
+            response.setBody(createResponse('<fullName>Account.My_Field__c</fullName><success>true</success>'));
             return response;
         }
     }
@@ -17,23 +23,24 @@ private class InspectorNativeFieldCreatorTest {
     private class FailureMock implements HttpCalloutMock {
         public HttpResponse respond(HttpRequest request) {
             HttpResponse response = new HttpResponse();
-            response.setStatusCode(400);
-            response.setBody('[{"message":"Field name is not valid","errorCode":"INVALID_FIELD"}]');
+            response.setStatusCode(200);
+            response.setBody(
+                createResponse('<errors><message>Field name is not valid</message><statusCode>INVALID_FIELD</statusCode></errors><success>false</success>')
+            );
             return response;
         }
     }
 
-    // Bypasses the real Visualforce session-id bridge (Page.InspectorNativeSessionId.getContent())
-    // for tests - cachedApiSessionId is @TestVisible specifically so tests don't depend on
-    // $Api.Session_ID's behavior in a test context, which isn't guaranteed to match production.
+    // Skips the Visualforce session page, which doesn't render in tests.
     private static void stubApiSessionId() {
-        InspectorNativeFieldCreator.cachedApiSessionId = 'test-session-id';
+        InspectorNativeMetadataApi.cachedApiSessionId = 'test-session-id';
     }
 
     @IsTest
     static void deploysFieldsSuccessfullyWhenTheCalloutSucceeds() {
         stubApiSessionId();
-        Test.setMock(HttpCalloutMock.class, new SuccessMock());
+        SuccessMock mock = new SuccessMock();
+        Test.setMock(HttpCalloutMock.class, mock);
         InspectorNativeFieldSpec spec = new InspectorNativeFieldSpec();
         spec.objectApiName = 'Account';
         spec.fieldApiName = 'My_Field';
@@ -50,11 +57,13 @@ private class InspectorNativeFieldCreatorTest {
         System.assertEquals(1, results.size());
         System.assertEquals('My_Field__c', results[0].apiName);
         System.assertEquals(true, results[0].success);
+        System.assert(
+            mock.lastRequestBody.contains('<metadata xsi:type="CustomField"><fullName>Account.My_Field__c</fullName><label>My Field</label><length>100</length>'),
+            'fullName first, then the other elements alphabetically: ' + mock.lastRequestBody
+        );
     }
 
-    // fieldSpecs travel as a JSON string, parsed with JSON.deserialize() inside the method - a raw,
-    // hand-written JSON literal (not built via JSON.serialize() of a real object, like every other
-    // test here) exercises that parsing directly, the same shape the actual client payload takes.
+    // A hand-written JSON literal, the same shape the client sends.
     @IsTest
     static void deploysFieldsSuccessfullyFromARawJsonStringPayload() {
         stubApiSessionId();
@@ -94,8 +103,7 @@ private class InspectorNativeFieldCreatorTest {
     @IsTest
     static void reportsAClearErrorInsteadOfAttemptingACalloutWhenRequiredFieldDataIsMissing() {
         stubApiSessionId();
-        // No mock set - if this incorrectly attempted a callout, the test would fail with
-        // System.CalloutException: Callout not allowed, proving the guard actually short-circuits.
+        // No mock set: an attempted callout would fail the test.
         InspectorNativeFieldSpec spec = new InspectorNativeFieldSpec();
         spec.objectApiName = 'Account';
         spec.fieldApiName = null;
@@ -194,7 +202,7 @@ private class InspectorNativeFieldCreatorTest {
 
         Map<String, Object> payload = InspectorNativeFieldCreator.buildPayload(spec);
         Map<String, Object> metadata = (Map<String, Object>) payload.get('Metadata');
-        // The Tooling API rejects the old Metadata.picklist shape; values go in valueSet.valueSetDefinition.
+        // Values go in valueSet.valueSetDefinition, not the old picklist element.
         System.assertEquals(null, metadata.get('picklist'));
         Map<String, Object> valueSet = (Map<String, Object>) metadata.get('valueSet');
         Map<String, Object> definition = (Map<String, Object>) valueSet.get('valueSetDefinition');

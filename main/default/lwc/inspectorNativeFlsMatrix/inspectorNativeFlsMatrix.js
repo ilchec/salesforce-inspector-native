@@ -19,15 +19,10 @@ import { showToast } from 'c/inspectorNativeSharedUtils';
 import { LightningElement, wire } from 'lwc';
 
 /**
- * FLS Matrix tab: every FLS-eligible field on an object crossed with every assignable permission
- * set, Read/Edit checkboxes pre-loaded with current access, bulk-saveable in one call. Backed by
- * InspectorNativeFlsMatrix - unlike Field Creator's Permissions modal (additive-only, one field at
- * a time), this tool IS the editor of record for a permission set's field access, so unchecking a
- * box here actually revokes it on Save, the same way Setup's own FLS UI behaves. A second header
- * row above the field matrix covers the object's own object-level access (Read/Create/Edit/Delete/
- * View All/Modify All) per permission set - field-level security only really means something
- * alongside object-level Read, so this tool covers both rather than leaving object-level access
- * as a gap.
+ * FLS Matrix tab: every FLS-eligible field on an object against the chosen permission sets, with
+ * Read/Edit checkboxes showing current access, saved in bulk with InspectorNativeFlsMatrix.
+ * Unchecking revokes access on Save. A header row per permission set edits object-level access
+ * (Read, Create, Edit, Delete, View All, Modify All).
  * @alias InspectorNativeFlsMatrix
  * @extends LightningElement
  * @hideconstructor
@@ -43,12 +38,9 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
   _wiredMatrix;
   _dirtyStateByKey = new Map();
   _objectPermissionDirtyByPermissionSetId = new Map();
-  // undefined until the matrix first loads for the currently-selected object - that's the signal
-  // that this is a fresh load. Seeded to an EMPTY set (no permission sets shown) rather than
-  // "every permission set" - an org with many permission sets renders a much smaller/faster
-  // initial table, and the empty state prompts the user to the picker instead. A later refresh
-  // (e.g. refreshApex after Save) must NOT re-seed it, or a user's own selection would silently
-  // reset every time they save - so this only ever gets initialized once per object, in wiredMatrix.
+  // undefined until the matrix first loads for the selected object, then an empty set: no
+  // permission sets shown until the user picks some. Set once per object in wiredMatrix, so a
+  // refresh after Save keeps the selection.
   _visiblePermissionSetIds;
   _isPermissionSetPickerOpen = false;
   permissionSetFilterTerm = '';
@@ -232,10 +224,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     this._visiblePermissionSetIds = new Set(event.detail.value);
   }
 
-  // Scoped to whatever the filter currently shows (every permission set, when the filter is
-  // blank) rather than always every permission set unconditionally - typing a filter then clicking
-  // Select All/Deselect All is how these buttons become useful for bulk-toggling by search term,
-  // e.g. filter to "Sales" then Select All to show just the Sales-related permission sets.
+  // Applies to the permission sets the filter currently shows (all of them when it's empty).
   handleSelectAllPermissionSets() {
     const filteredIds = this.permissionSetPickerOptions.map((option) => option.value);
     this._visiblePermissionSetIds = new Set([...(this._visiblePermissionSetIds ?? []), ...filteredIds]);
@@ -256,8 +245,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
 
     const nextDirty = new Map(this._dirtyStateByKey);
     if (nextState.readAccess === original.readAccess && nextState.editAccess === original.editAccess) {
-      // Back to the original saved state - no longer actually dirty, so it drops out of both the
-      // unsaved-changes count and what Save would submit, instead of sending a no-op grant.
+      // Back to the saved state: no longer a change to save.
       nextDirty.delete(key);
     } else {
       nextDirty.set(key, nextState);
@@ -291,19 +279,12 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     if (this.isSaveDisabled) return;
     const grants = buildDirtyGrantList(this._dirtyStateByKey);
     const objectGrants = buildDirtyObjectPermissionGrantList(this._objectPermissionDirtyByPermissionSetId);
-    // Grants travel as a JSON string, not a typed List<T> - see
-    // InspectorNativeFlsMatrix.saveFieldPermissions's own comment for why.
     const grantsJson = JSON.stringify(grants);
     const objectGrantsJson = JSON.stringify(objectGrants);
     this.isSaving = true;
     try {
-      // Two separate, sequentially-awaited Apex calls, not one - confirmed live that upserting the
-      // object-level Read grant a field grant depends on, then immediately upserting the field grant
-      // itself, in the SAME Apex transaction, still fails with INVALID_CROSS_REFERENCE_KEY every
-      // time, even though the object-level upsert itself succeeds. Whatever check enforces that
-      // dependency during a FieldPermissions upsert looks at already-committed state, not an earlier
-      // DML statement's uncommitted effect within the same transaction - so this call has to fully
-      // complete (its own transaction, genuinely committed) before saveFieldPermissions runs.
+      // Two calls in sequence: the field grants need the object Read committed first (see
+      // InspectorNativeFlsMatrix).
       await ensureObjectReadForFieldGrants({ objectApiName: this._selectedObjectApiName, grantsJson });
       await saveFieldPermissions({ objectApiName: this._selectedObjectApiName, grantsJson, objectGrantsJson });
       this._dirtyStateByKey = new Map();
