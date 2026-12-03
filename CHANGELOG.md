@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The demo and setup videos now have a spoken voiceover.
+- The demo and setup videos now have a spoken voiceover (Kokoro, open-source text-to-speech). The picture
+  pauses briefly where the narration needs more time, so both videos are a little longer.
 - Added a security policy (private vulnerability reporting) and a CI workflow that runs the Jest
   tests on every push and pull request.
 - `jsconfig.json` and editor settings are no longer tracked; they are generated per machine.

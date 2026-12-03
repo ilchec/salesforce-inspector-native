@@ -24,3 +24,6 @@ coverage/
 .idea/
 .graph-indexer/
 .claude/
+
+# Local video narration scripts (Kokoro TTS)
+tools/voiceover/
