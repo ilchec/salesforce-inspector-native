@@ -148,6 +148,13 @@ used, and what every component in the package does. Contributions are welcome. S
   [svierk/awesome-lwc-collection's `orgChartViewer`](https://github.com/svierk/awesome-lwc-collection/tree/main/force-app/main/default/lwc/orgChartViewer)
   (MIT).
 
+## Use at your own risk
+
+This is a one-person, spare-time project. It comes as is, with no warranty, no support guarantee
+and no promised response time for issues. Some tools change schema, field-level security and
+permission assignments, so try it in a sandbox or Developer Edition org first. To report a security
+problem, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE) © 2026 Ilia Chechuro.

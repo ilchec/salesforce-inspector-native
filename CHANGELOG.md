@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The demo and setup videos now have a spoken voiceover.
+- Added a security policy (private vulnerability reporting) and a CI workflow that runs the Jest
+  tests on every push and pull request.
+- `jsconfig.json` and editor settings are no longer tracked; they are generated per machine.
+
 ## 0.9.0 - 2026-12-03
 
 - **New: Permission Risk** (Users & Security). Lists every active user holding one of 34 dangerous

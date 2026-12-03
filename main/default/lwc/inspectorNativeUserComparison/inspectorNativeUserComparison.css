@@ -82,7 +82,7 @@
 }
 
 /* Each category renders its own separate <table>, so without this, each one's columns auto-size
-   only to its own content - the "Anne van Riel"/"Ilia Chechuro" columns end up at a different x
+   only to its own content - the two user columns end up at a different x
    position in the Permission Sets table (long labels like "Agentforce Service Agent
    Configuration" push the Item column wide) than in Public Groups (short labels like "Default"
    keep it narrow), even though every table shares the same three-column shape. A shared min-width
