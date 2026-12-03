@@ -101,9 +101,15 @@ export function buildAllFieldsColumnGroups(objectInfo, picklistData) {
 export function buildRequiredFieldsColumnGroups(objectInfo, picklistData) {
   const fields = objectInfo.fields || {};
   const requiredApiNames = Object.keys(fields).filter((apiName) => fields[apiName]?.required);
+  // In a Person Accounts org the UI API marks Account.Name (and FirstName/LastName) optional,
+  // since either Name or LastName will do - but a form with no name field at all can't create a
+  // usable record. If no name field is required, offer the plain Name field itself.
+  const nameFields = objectInfo.nameFields || [];
+  const hasRequiredNameField = nameFields.some((apiName) => fields[apiName]?.required);
+  const extraApiNames = !hasRequiredNameField && nameFields.includes('Name') && fields.Name?.createable ? ['Name'] : [];
   const siblingsByCompound = groupByCompoundFieldName(fields);
 
-  const apiNamesToShowSet = new Set(requiredApiNames);
+  const apiNamesToShowSet = new Set([...requiredApiNames, ...extraApiNames]);
   requiredApiNames.forEach((apiName) => {
     const compoundFieldName = fields[apiName]?.compoundFieldName;
     if (!compoundFieldName) return;

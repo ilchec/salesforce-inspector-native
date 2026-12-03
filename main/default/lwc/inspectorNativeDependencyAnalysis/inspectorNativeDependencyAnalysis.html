@@ -29,7 +29,7 @@
           onchange={handleFieldSelect}
         ></lightning-combobox>
       </div>
-      <div lwc:if={hasSelectedObject} class="selector-item toggle-item">
+      <div lwc:if={isCustomObjectSelected} class="selector-item toggle-item">
         <lightning-input type="toggle" label="Whole object instead of one field" checked={isWholeObjectMode} onchange={handleWholeObjectToggle}></lightning-input>
       </div>
       <lightning-button lwc:if={hasSelectedObject} variant="brand" label="Analyze" disabled={isAnalyzeDisabled} onclick={handleAnalyzeClick}></lightning-button>

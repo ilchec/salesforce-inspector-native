@@ -194,12 +194,33 @@ private class InspectorNativeFieldCreatorTest {
 
         Map<String, Object> payload = InspectorNativeFieldCreator.buildPayload(spec);
         Map<String, Object> metadata = (Map<String, Object>) payload.get('Metadata');
-        Map<String, Object> picklist = (Map<String, Object>) metadata.get('picklist');
-        List<Object> picklistValues = (List<Object>) picklist.get('picklistValues');
+        // The Tooling API rejects the old Metadata.picklist shape; values go in valueSet.valueSetDefinition.
+        System.assertEquals(null, metadata.get('picklist'));
+        Map<String, Object> valueSet = (Map<String, Object>) metadata.get('valueSet');
+        Map<String, Object> definition = (Map<String, Object>) valueSet.get('valueSetDefinition');
+        List<Object> values = (List<Object>) definition.get('value');
 
-        System.assertEquals(2, picklistValues.size(), 'Blank/null values should be skipped');
-        Map<String, Object> firstValue = (Map<String, Object>) picklistValues[0];
+        System.assertEquals(2, values.size(), 'Blank/null values should be skipped');
+        Map<String, Object> firstValue = (Map<String, Object>) values[0];
         System.assertEquals('Open', firstValue.get('fullName'));
+        System.assertEquals('Open', firstValue.get('label'));
+        System.assertEquals(false, definition.get('sorted'));
+    }
+
+    @IsTest
+    static void emailAndUrlFieldsGetNoLength() {
+        // Salesforce fixes the length of Email and URL fields; sending one fails the deploy.
+        for (String fieldType : new List<String>{ 'Email', 'Url' }) {
+            InspectorNativeFieldSpec spec = new InspectorNativeFieldSpec();
+            spec.objectApiName = 'Account';
+            spec.fieldApiName = 'My_' + fieldType;
+            spec.label = 'My ' + fieldType;
+            spec.fieldType = fieldType;
+            spec.length = 255;
+
+            Map<String, Object> metadata = (Map<String, Object>) InspectorNativeFieldCreator.buildPayload(spec).get('Metadata');
+            System.assertEquals(null, metadata.get('length'), fieldType + ' must not carry a length');
+        }
     }
 
     @IsTest
@@ -215,7 +236,7 @@ private class InspectorNativeFieldCreatorTest {
 
         System.assertEquals(null, metadata.get('length'));
         System.assertEquals(null, metadata.get('precision'));
-        System.assertEquals(null, metadata.get('picklist'));
+        System.assertEquals(null, metadata.get('valueSet'));
     }
 
     @IsTest

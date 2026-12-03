@@ -114,4 +114,16 @@ private class InspectorNativeTranslationSearchTest {
 
         System.assert(!threw, 'A search term containing SOQL LIKE wildcards/quotes should be escaped, not thrown on');
     }
+
+    @IsTest
+    static void skipsStandardHistoryShareAndFeedObjects() {
+        System.assert(InspectorNativeTranslationSearch.hasExcludedSuffix('AccountHistory'));
+        System.assert(InspectorNativeTranslationSearch.hasExcludedSuffix('OpportunityFieldHistory'));
+        System.assert(InspectorNativeTranslationSearch.hasExcludedSuffix('AccountShare'));
+        System.assert(InspectorNativeTranslationSearch.hasExcludedSuffix('AccountFeed'));
+        System.assert(!InspectorNativeTranslationSearch.hasExcludedSuffix('Account'));
+        System.assert(!InspectorNativeTranslationSearch.hasExcludedSuffix('FeedItem'));
+        System.assert(InspectorNativeTranslationSearch.isApiNamePicklist('SobjectType'));
+        System.assert(!InspectorNativeTranslationSearch.isApiNamePicklist('Industry'));
+    }
 }

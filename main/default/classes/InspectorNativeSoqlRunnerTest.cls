@@ -64,4 +64,66 @@ private class InspectorNativeSoqlRunnerTest {
 
         System.assert(threw, 'An invalid field/query should surface as a thrown exception, not silently succeed');
     }
+
+    @IsTest
+    static void runsCountOnlyQueriesThroughCountQuery() {
+        insert new List<Account>{ new Account(Name = 'Count A'), new Account(Name = 'Count B') };
+
+        InspectorNativeSoqlRunner.SoqlQueryResult result = InspectorNativeSoqlRunner.runQuery(
+            'select count() from Account where Name LIKE \'Count %\''
+        );
+
+        System.assertEquals(true, result.isCountOnly);
+        System.assertEquals(2, result.totalSize);
+        System.assertEquals(0, result.records.size());
+    }
+
+    @IsTest
+    static void returnsAggregateRowsFlaggedAsAggregate() {
+        insert new List<Account>{
+            new Account(Name = 'Agg A', Industry = 'Technology'),
+            new Account(Name = 'Agg B', Industry = 'Technology'),
+            new Account(Name = 'Agg C', Industry = 'Banking')
+        };
+
+        InspectorNativeSoqlRunner.SoqlQueryResult result = InspectorNativeSoqlRunner.runQuery(
+            'SELECT Industry, COUNT(Id) total FROM Account WHERE Name LIKE \'Agg %\' GROUP BY Industry ORDER BY Industry'
+        );
+
+        System.assertEquals(true, result.isAggregate);
+        System.assertEquals(null, result.objectApiName, 'Aggregate rows are not records of an object');
+        System.assertEquals(2, result.records.size());
+        System.assertEquals('Banking', result.records[0].get('Industry'));
+        System.assertEquals(1, result.records[0].get('total'));
+        System.assertEquals(2, result.records[1].get('total'));
+        System.assert(result.fieldApiNames.contains('total'));
+    }
+
+    @IsTest
+    static void describesReadableFieldsWithRelationshipsAndPicklistValues() {
+        List<InspectorNativeSoqlRunner.FieldDescription> fields = InspectorNativeSoqlRunner.describeFields('Contact');
+
+        Map<String, InspectorNativeSoqlRunner.FieldDescription> byName = new Map<String, InspectorNativeSoqlRunner.FieldDescription>();
+        for (InspectorNativeSoqlRunner.FieldDescription field : fields) {
+            byName.put(field.name, field);
+        }
+        System.assert(byName.containsKey('Id'));
+        System.assertEquals('Account', byName.get('AccountId').relationshipName);
+        System.assertEquals(new List<String>{ 'Account' }, byName.get('AccountId').referenceTo);
+        System.assertEquals('REFERENCE', byName.get('AccountId').type);
+        if (byName.containsKey('LeadSource')) {
+            System.assertEquals('PICKLIST', byName.get('LeadSource').type);
+        }
+    }
+
+    @IsTest
+    static void rejectsAnUnknownObject() {
+        Boolean threw = false;
+        try {
+            InspectorNativeSoqlRunner.describeFields('Definitely_Not_An_Object__c');
+        } catch (AuraHandledException e) {
+            threw = true;
+        }
+        System.assert(threw, 'An unknown object should be reported, not return an empty list');
+    }
 }

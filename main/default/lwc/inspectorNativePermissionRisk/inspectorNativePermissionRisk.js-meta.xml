@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>Permission Risk tab: who holds dangerous system permissions, through what, and for how long, rated red/amber/green, via InspectorNativePermissionRisk (Apex).</description>
+</LightningComponentBundle>

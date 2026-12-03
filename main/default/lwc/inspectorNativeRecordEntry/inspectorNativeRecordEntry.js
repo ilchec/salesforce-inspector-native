@@ -41,9 +41,6 @@ import { getObjectInfo, getPicklistValuesByRecordType } from 'lightning/uiObject
 import { getRecordCreateDefaults } from 'lightning/uiRecordApi';
 import { api, LightningElement, wire } from 'lwc';
 
-// Bump on every change so it's visible which deployed version is running in the org.
-const COMPONENT_VERSION = 'v3.2.0';
-
 const DEFAULT_INITIAL_ROW_COUNT = 1;
 const DEFAULT_MAX_ROWS = 200;
 const DEFAULT_BATCH_SIZE = 50;
@@ -129,7 +126,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
    * existing records (queryRecords) and builds columns directly from queryFieldApiNames - no
    * layout, no Record-Type picker. Rows start pre-filled and untouched; only rows the user
    * actually edits get saved, always as an update against that row's own known Id (see
-   * resolveMatches). Used by the Query Records tab (inspectorNativeQueryRecords).
+   * resolveMatches). Used by the Data Export & Query tab (inspectorNativeDataExport).
    * @type {boolean}
    */
   @api queryMode = false;
@@ -250,7 +247,16 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       // Same shape getCreateContext() produces, so every other place that reads _layoutContext
       // (isLoading, modalLabel, saveRowsInBatches, resolveMatches, ...) needs no query-mode-
       // specific branching of its own.
-      this._layoutContext = { record: null, objectApiName: this.objectApiName, recordTypeId: null, objectInfo: data, layout: null };
+      // recordTypeId is the object's default record type (the master one when there are none) so
+      // the picklist-values wire fires - without it, picklist columns get no options and show
+      // "Select an Option" instead of the queried value.
+      this._layoutContext = {
+        record: null,
+        objectApiName: this.objectApiName,
+        recordTypeId: data.defaultRecordTypeId,
+        objectInfo: data,
+        layout: null
+      };
       this.rebuildQueryColumns(data);
       this.seedRowsFromQueryRecords();
     } else if (error) {
@@ -437,11 +443,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
 
   get modalLabel() {
     const objectLabel = this._layoutContext?.objectInfo?.label || this.objectApiName;
-    return `Add or Update ${objectLabel} Records`;
-  }
-
-  get componentVersion() {
-    return COMPONENT_VERSION;
+    return this.queryMode ? `${objectLabel} Query Results` : `Add or Update ${objectLabel} Records`;
   }
 
   // hasError must short-circuit isLoading - otherwise a wire-level load failure (setError()

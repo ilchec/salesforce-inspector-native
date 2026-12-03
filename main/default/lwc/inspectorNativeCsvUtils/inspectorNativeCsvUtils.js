@@ -5,10 +5,10 @@ const TRUTHY_STRINGS = new Set(['true', '1', 'yes', 'y']);
  * quotes, CRLF or LF line endings) into a header row and the remaining data rows. Fully blank
  * trailing rows are dropped.
  * @param {string} text - The raw delimited text.
- * @param {string} [delimiter] - Field separator. Defaults to ";" (values commonly contain commas -
- * addresses, formatted numbers - but rarely semicolons); pass "\t" for pasted Excel/clipboard data.
+ * @param {string} [delimiter] - Field separator. When omitted it's detected from the header line
+ * (see detectCsvDelimiter): ";" (this app's own exports), "," (most other tools) or tab.
  */
-export function parseCsv(text, delimiter = ';') {
+export function parseCsv(text, delimiter = detectCsvDelimiter(text)) {
   const rows = [];
   let row = [];
   let field = '';
@@ -50,6 +50,22 @@ export function parseCsv(text, delimiter = ';') {
 }
 
 /**
+ * Picks the field separator a file uses by counting ";", "," and tab in its header line (outside
+ * quotes). Header cells are field names, which rarely contain any of them, so the most frequent
+ * one is the separator. Ties and single-column files fall back to ";".
+ */
+export function detectCsvDelimiter(text) {
+  const counts = { ';': 0, ',': 0, '\t': 0 };
+  let inQuotes = false;
+  for (const char of text ?? '') {
+    if (char === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && (char === '\n' || char === '\r')) break;
+    else if (!inQuotes && char in counts) counts[char] += 1;
+  }
+  return Object.keys(counts).reduce((best, candidate) => (counts[candidate] > counts[best] ? candidate : best), ';');
+}
+
+/**
  * Parses tab-separated data as pasted from Excel/Google Sheets/clipboard (the format browsers
  * receive on a paste event from a spreadsheet selection) using the same quoted-field handling as
  * parseCsv, so a pasted block of cells can be imported through the exact same mapping flow as a
@@ -60,18 +76,25 @@ export function parseClipboardData(text) {
 }
 
 /**
- * Builds an initial field-to-CSV-column mapping by matching a column's API name (developer
- * name) exactly against a CSV header. Only unambiguous, unique matches are pre-filled; fields
- * without a matching header are left unmapped for the user to assign manually.
+ * Builds an initial field-to-CSV-column mapping. A header matches a column when it equals the
+ * column's API name exactly; failing that, when it equals the API name or the field label
+ * ignoring case (so "Account Name" maps to Name). Exact matches are assigned first so they win
+ * over label matches. Each header is used once; fields with no match are left for the user.
  */
 export function buildAutoMapping(csvHeaders, columns) {
   const mapping = {};
   const usedHeaders = new Set();
-  columns.forEach((column) => {
-    const match = csvHeaders.find((header) => header === column.apiName && !usedHeaders.has(header));
-    mapping[column.apiName] = match || null;
-    if (match) usedHeaders.add(match);
-  });
+  const normalize = (value) => (value ?? '').trim().toLowerCase();
+  const assign = (isMatch) => {
+    columns.forEach((column) => {
+      if (mapping[column.apiName]) return;
+      const match = csvHeaders.find((header) => !usedHeaders.has(header) && isMatch(header, column));
+      mapping[column.apiName] = match || null;
+      if (match) usedHeaders.add(match);
+    });
+  };
+  assign((header, column) => header === column.apiName);
+  assign((header, column) => [normalize(column.apiName), normalize(column.label)].includes(normalize(header)));
   return mapping;
 }
 
@@ -124,7 +147,7 @@ export function buildCsvTemplate(columns) {
 
 /**
  * Builds a CSV report of a save attempt: one row per submitted record, with the same field
- * columns as the grid that was saved, plus Status ("Success"/"Failed"), Name (the record's own
+ * columns as the grid that was saved, plus Status ("Success"/"Failed"), Record Name (the record's own
  * name field(s), e.g. Account.Name or Contact's FirstName+LastName - same value shown in the
  * results table's Name column), and Detail (the created/updated record Id, or the failure reason)
  * columns.
@@ -132,7 +155,7 @@ export function buildCsvTemplate(columns) {
  * @param {Array} resultRows - [{ values: {apiName: value}, status, name, detail }] per submitted row.
  */
 export function buildResultsCsv(columns, resultRows) {
-  const headers = [...columns.map((column) => column.apiName), 'Status', 'Name', 'Detail'];
+  const headers = [...columns.map((column) => column.apiName), 'Status', 'Record Name', 'Detail'];
   const lines = [headers.map(escapeCsvField).join(';')];
   resultRows.forEach((row) => {
     const cells = [

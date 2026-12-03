@@ -1,46 +1,127 @@
 /**
- * Runs a user-typed SOQL query for the Query Records tab. The second (and, so far, last) Apex
- * exception to this app's otherwise GraphQL-only, no-Apex convention - arbitrary SOQL execution
- * isn't reachable client-side at all.
+ * Runs SOQL for the Data Export tab (its SOQL editor and its point-and-click Query Builder) and
+ * describes objects for the editor's suggestions and the builder's field lists. Arbitrary SOQL
+ * execution isn't reachable client-side, so this is one of the app's deliberate Apex exceptions.
  *
- * Security: Database.query(soql, AccessLevel.USER_MODE) enforces the running user's own CRUD/
- * FLS/sharing on the query (the modern, Salesforce-recommended replacement for WITH
- * SECURITY_ENFORCED) - this method can only ever see what the calling user could already see
- * through any other query tool (Data Loader, Workbench, Developer Console). Database.query only
- * ever executes a SELECT; there's no way to reach DML through this method, so "no Apex DML
- * anywhere in this app" still holds even with this exception.
+ * Security: Database.query / Database.countQuery run with AccessLevel.USER_MODE, which enforces the
+ * running user's own CRUD, FLS and sharing - this can only ever see what the calling user could
+ * already see through any other query tool (Data Loader, Workbench, Developer Console). Only SELECT
+ * statements can run through Database.query, so there's no way to reach DML from here. The
+ * describe only returns fields the user can read.
  *
- * No LIMIT is injected into the caller's SOQL - it does exactly what was typed. Row-count capping
- * for the grid happens client-side (inspectorNativeQueryRecords truncates to this app's
- * usual maxRows).
+ * No LIMIT is injected here - the client decides how many rows it wants (the editor caps what it
+ * displays and pages through larger exports itself, see inspectorNativeSoqlUtils).
  */
 public with sharing class InspectorNativeSoqlRunner {
+    private static final Pattern COUNT_ONLY = Pattern.compile('(?is)^\\s*select\\s+count\\s*\\(\\s*\\)\\s+from\\b.*');
+
     public class SoqlQueryResult {
         @AuraEnabled
         public String objectApiName;
         @AuraEnabled
-        public List<String> fieldApiNames;
+        public List<String> fieldApiNames = new List<String>();
         @AuraEnabled
-        public List<Map<String, Object>> records;
+        public List<Map<String, Object>> records = new List<Map<String, Object>>();
+        // GROUP BY / aggregate-function queries return AggregateResult rows, which can't be edited.
+        @AuraEnabled
+        public Boolean isAggregate = false;
+        // SELECT COUNT() FROM ... returns no rows, only a number.
+        @AuraEnabled
+        public Boolean isCountOnly = false;
+        @AuraEnabled
+        public Integer totalSize;
+    }
+
+    public class FieldDescription {
+        @AuraEnabled
+        public String name;
+        @AuraEnabled
+        public String label;
+        @AuraEnabled
+        public String type;
+        @AuraEnabled
+        public String relationshipName;
+        @AuraEnabled
+        public List<String> referenceTo = new List<String>();
+        @AuraEnabled
+        public Boolean groupable;
+        @AuraEnabled
+        public Boolean sortable;
+        @AuraEnabled
+        public Boolean filterable;
+        @AuraEnabled
+        public List<String> picklistValues = new List<String>();
     }
 
     @AuraEnabled
     public static SoqlQueryResult runQuery(String soql) {
-        List<SObject> queryResults = Database.query(soql, AccessLevel.USER_MODE);
-
         SoqlQueryResult result = new SoqlQueryResult();
-        result.records = new List<Map<String, Object>>();
+        if (COUNT_ONLY.matcher(soql).matches()) {
+            result.isCountOnly = true;
+            result.totalSize = Database.countQuery(soql, AccessLevel.USER_MODE);
+            return result;
+        }
+
+        List<SObject> queryResults = Database.query(soql, AccessLevel.USER_MODE);
         Set<String> fieldNameSet = new Set<String>();
         for (SObject record : queryResults) {
             Map<String, Object> fields = flattenRecord(record);
             fieldNameSet.addAll(fields.keySet());
             result.records.add(fields);
         }
+        result.totalSize = queryResults.size();
         if (!queryResults.isEmpty()) {
-            result.objectApiName = queryResults[0].getSObjectType().getDescribe().getName();
+            if (queryResults[0] instanceof AggregateResult) {
+                result.isAggregate = true;
+            } else {
+                result.objectApiName = queryResults[0].getSObjectType().getDescribe().getName();
+            }
         }
         result.fieldApiNames = sortFieldNamesIdFirst(fieldNameSet);
         return result;
+    }
+
+    /**
+     * The readable fields of one object, for the editor's suggestions and the builder's pickers.
+     * Throws an AuraHandledException for an unknown or unreadable object.
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<FieldDescription> describeFields(String objectApiName) {
+        Schema.DescribeSObjectResult objectDescribe;
+        try {
+            objectDescribe = Schema.describeSObjects(new List<String>{ objectApiName })[0];
+        } catch (Exception e) {
+            throw new AuraHandledException('Unknown object: ' + objectApiName);
+        }
+        if (!objectDescribe.isAccessible()) {
+            throw new AuraHandledException('You do not have access to ' + objectApiName + '.');
+        }
+
+        List<FieldDescription> fields = new List<FieldDescription>();
+        for (Schema.SObjectField field : objectDescribe.fields.getMap().values()) {
+            Schema.DescribeFieldResult fieldDescribe = field.getDescribe();
+            if (!fieldDescribe.isAccessible()) {
+                continue;
+            }
+            FieldDescription description = new FieldDescription();
+            description.name = fieldDescribe.getName();
+            description.label = fieldDescribe.getLabel();
+            description.type = String.valueOf(fieldDescribe.getType());
+            description.relationshipName = fieldDescribe.getRelationshipName();
+            for (Schema.SObjectType target : fieldDescribe.getReferenceTo()) {
+                description.referenceTo.add(target.getDescribe().getName());
+            }
+            description.groupable = fieldDescribe.isGroupable();
+            description.sortable = fieldDescribe.isSortable();
+            description.filterable = fieldDescribe.isFilterable();
+            for (Schema.PicklistEntry entry : fieldDescribe.getPicklistValues()) {
+                if (entry.isActive()) {
+                    description.picklistValues.add(entry.getValue());
+                }
+            }
+            fields.add(description);
+        }
+        return fields;
     }
 
     // Relationship traversal (e.g. "SELECT Id, Account.Name FROM Contact"): getPopulatedFieldsAsMap()
@@ -68,9 +149,9 @@ public with sharing class InspectorNativeSoqlRunner {
         return flat;
     }
 
-    // Apex Map/Set iteration order isn't guaranteed to match the SELECT clause's written order,
-    // so this doesn't try to preserve it - alphabetical, with Id pinned first, is deterministic
-    // and good enough (the grid's column order is a secondary concern to what data is shown).
+    // Apex Map/Set iteration order isn't guaranteed to match the SELECT clause's written order, so
+    // this returns a deterministic order (alphabetical, Id first); the client re-orders the columns
+    // to match the SELECT list (inspectorNativeSoqlUtils.orderColumns).
     private static List<String> sortFieldNamesIdFirst(Set<String> fieldNameSet) {
         List<String> fieldNames = new List<String>(fieldNameSet);
         fieldNames.sort();

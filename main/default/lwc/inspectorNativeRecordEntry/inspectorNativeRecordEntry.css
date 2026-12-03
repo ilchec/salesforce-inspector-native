@@ -45,13 +45,6 @@
   margin-left: auto;
 }
 
-.version-tag {
-  text-align: right;
-  font-size: 0.6875rem;
-  color: var(--lwc-colorTextWeak, #706e6b);
-  margin-bottom: 0.5rem;
-}
-
 .validation-summary {
   list-style: disc;
   margin: 0.75rem 0 0 1.25rem;

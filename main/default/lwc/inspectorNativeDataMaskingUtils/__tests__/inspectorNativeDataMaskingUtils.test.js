@@ -206,6 +206,14 @@ describe('buildPreviewRows', () => {
   });
 });
 
+describe('buildPreviewRows with blank values', () => {
+  it('leaves a blank field blank instead of filling it with a fake value', () => {
+    const fields = [{ apiName: 'Phone', label: 'Phone', dataType: 'Phone' }];
+    const rows = buildPreviewRows([{ Id: '001a', Phone: null }, { Id: '001b', Phone: '' }, { Id: '001c', Phone: '030 123' }], fields);
+    expect(rows.map((row) => row.cells[0].masked)).toEqual([null, null, '555-0103']);
+  });
+});
+
 describe('buildMaskingColumns', () => {
   it('maps fields to the { apiName, dataType, editable: true } shape buildUpsertMutation expects', () => {
     expect(buildMaskingColumns([{ apiName: 'Email', dataType: 'Email' }])).toEqual([{ apiName: 'Email', dataType: 'Email', editable: true }]);

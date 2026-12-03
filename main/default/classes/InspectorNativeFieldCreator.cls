@@ -36,7 +36,8 @@
  */
 public with sharing class InspectorNativeFieldCreator {
     private static final String API_VERSION = '67.0';
-    private static final Set<String> LENGTH_TYPES = new Set<String>{ 'Text', 'LongTextArea', 'Email', 'Url' };
+    // Email and URL lengths are fixed by Salesforce; sending a length for them fails the deploy.
+    private static final Set<String> LENGTH_TYPES = new Set<String>{ 'Text', 'LongTextArea' };
     private static final Set<String> PRECISION_SCALE_TYPES = new Set<String>{ 'Number', 'Currency', 'Percent' };
     // Unique/External ID are only valid on these types - matches the standard "New Field" wizard's
     // own rules, not an arbitrary restriction. Setting either on an ineligible type would just fail
@@ -146,7 +147,7 @@ public with sharing class InspectorNativeFieldCreator {
             metadata.put('required', spec.isRequired == true);
         }
         if (spec.fieldType == 'Picklist') {
-            metadata.put('picklist', buildPicklistMetadata(spec.picklistValues));
+            metadata.put('valueSet', buildValueSetMetadata(spec.picklistValues));
         }
 
         Map<String, Object> payload = new Map<String, Object>();
@@ -155,9 +156,11 @@ public with sharing class InspectorNativeFieldCreator {
         return payload;
     }
 
-    private static Map<String, Object> buildPicklistMetadata(List<String> picklistValues) {
+    // Inline (non-global) value set, the same shape InspectorNativePicklistManager reads back. The
+    // older Metadata.picklist shape is rejected by current Tooling API versions.
+    private static Map<String, Object> buildValueSetMetadata(List<String> picklistValues) {
         List<Map<String, Object>> picklistValueEntries = new List<Map<String, Object>>();
-        for (String value : picklistValues) {
+        for (String value : picklistValues != null ? picklistValues : new List<String>()) {
             if (String.isBlank(value)) {
                 continue;
             }
@@ -167,10 +170,13 @@ public with sharing class InspectorNativeFieldCreator {
             entry.put('default', false);
             picklistValueEntries.add(entry);
         }
-        Map<String, Object> picklist = new Map<String, Object>();
-        picklist.put('picklistValues', picklistValueEntries);
-        picklist.put('sorted', false);
-        return picklist;
+        Map<String, Object> definition = new Map<String, Object>();
+        definition.put('value', picklistValueEntries);
+        definition.put('sorted', false);
+        Map<String, Object> valueSet = new Map<String, Object>();
+        valueSet.put('valueSetDefinition', definition);
+        valueSet.put('restricted', true);
+        return valueSet;
     }
 
     private static String extractErrorMessage(String responseBody) {

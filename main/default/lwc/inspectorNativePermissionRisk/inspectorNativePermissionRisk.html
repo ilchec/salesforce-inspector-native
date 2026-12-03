@@ -1,0 +1,169 @@
+<template>
+  <div class="slds-p-around_medium page-container">
+    <div class="slds-box slds-theme_shade slds-m-bottom_medium intro">
+      <p>
+        Every active user who holds a <strong>dangerous system permission</strong>, how they got it and for how long.
+        <span class="legend"><span class="status-dot status-dot_red"></span>Red</span>: a non-admin has held a critical or high permission
+        longer than the threshold with no expiry date.
+        <span class="legend"><span class="status-dot status-dot_amber"></span>Amber</span>: worth a look - a non-admin with a powerful
+        permission, a medium one held too long, or a dormant admin.
+        <span class="legend"><span class="status-dot status-dot_green"></span>Green</span>: expected. An account that hasn't logged in
+        for the dormant threshold moves up one colour.
+      </p>
+      <p class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">
+        Admin = the user's profile grants Modify All Data. Salesforce's own system users (Automated Process, Platform Integration
+        User, Analytics Cloud users, Chatter Expert) are hidden by default. "Held for" counts from when the assignment was made or last changed
+        (Salesforce keeps no original grant date), or from when the user got their profile.
+      </p>
+    </div>
+
+    <div class="controls-row">
+      <lightning-input
+        type="number"
+        label="Too long after (days)"
+        min="1"
+        value={maxDays}
+        data-name="maxDays"
+        onchange={handleThresholdChange}
+        class="control-narrow"
+      ></lightning-input>
+      <lightning-input
+        type="number"
+        label="Dormant after (days)"
+        min="1"
+        value={dormantDays}
+        data-name="dormantDays"
+        onchange={handleThresholdChange}
+        class="control-narrow"
+      ></lightning-input>
+      <lightning-combobox label="Status" options={statusOptions} value={statusFilter} data-name="statusFilter" onchange={handleFilterChange} class="control"></lightning-combobox>
+      <lightning-combobox label="Severity" options={severityOptions} value={severityFilter} data-name="severityFilter" onchange={handleFilterChange} class="control"></lightning-combobox>
+      <lightning-combobox label="Permission" options={permissionOptions} value={permissionFilter} data-name="permissionFilter" onchange={handleFilterChange} class="control-wide"></lightning-combobox>
+      <lightning-input type="search" label="Search" placeholder="User, profile, permission set..." value={searchTerm} onchange={handleSearchChange} class="control-wide"></lightning-input>
+      <lightning-input type="checkbox" label="Hide admins" checked={hideAdmins} onchange={handleHideAdminsChange} class="control-checkbox"></lightning-input>
+      <lightning-input
+        type="checkbox"
+        label={systemUserCountText}
+        checked={hideSystemUsers}
+        onchange={handleHideSystemUsersChange}
+        class="control-checkbox"
+      ></lightning-input>
+      <div class="control-buttons">
+        <lightning-button label="Refresh" icon-name="utility:refresh" onclick={handleRefresh} disabled={isLoading}></lightning-button>
+        <lightning-button label="Export CSV" icon-name="utility:download" onclick={handleExport} disabled={isLoading}></lightning-button>
+        <a data-id="download-link" class="slds-hide">download</a>
+      </div>
+    </div>
+
+    <div lwc:if={errorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
+      <span>{errorText}</span>
+    </div>
+    <div lwc:if={isTruncated} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_warning slds-m-top_medium" role="alert">
+      <span>This org has more than 10,000 dangerous-permission assignments; only the first 10,000 are shown.</span>
+    </div>
+
+    <lightning-spinner lwc:if={isLoading} alternative-text="Loading permission data" size="medium"></lightning-spinner>
+
+    <template lwc:if={hasReport}>
+      <div class="summary-row slds-m-top_medium">
+        <button type="button" class="summary-tile summary-tile_red" data-status="red" onclick={handleSummaryClick}>
+          <span class="summary-count">{summary.red}</span>
+          <span class="summary-label">Red - {summary.redUsers} user(s)</span>
+        </button>
+        <button type="button" class="summary-tile summary-tile_amber" data-status="amber" onclick={handleSummaryClick}>
+          <span class="summary-count">{summary.amber}</span>
+          <span class="summary-label">Amber</span>
+        </button>
+        <button type="button" class="summary-tile summary-tile_green" data-status="green" onclick={handleSummaryClick}>
+          <span class="summary-count">{summary.green}</span>
+          <span class="summary-label">Green</span>
+        </button>
+        <div class="summary-meta slds-text-body_small slds-text-color_weak">
+          <div>{summary.users} user(s) hold at least one dangerous permission.</div>
+          <div>{visibleCountText}</div>
+          <div>Loaded <lightning-formatted-date-time value={generatedAt} year="numeric" month="short" day="numeric" hour="2-digit" minute="2-digit"></lightning-formatted-date-time></div>
+        </div>
+      </div>
+
+      <div class="table-container slds-m-top_medium">
+        <table class="slds-table slds-table_cell-buffer slds-table_bordered risk-table">
+          <thead>
+            <tr class="slds-line-height_reset">
+              <template for:each={columns} for:item="column">
+                <th key={column.name} scope="col" aria-sort={column.ariaSort}>
+                  <button type="button" class="sort-button" data-name={column.name} onclick={handleSort}>{column.label} {column.arrow}</button>
+                </th>
+              </template>
+              <th scope="col">Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template for:each={displayRows} for:item="row">
+              <tr key={row.key} class={row.rowClass}>
+                <td>
+                  <span class={row.dotClass}></span>
+                  <span class="status-text">{row.statusLabel}</span>
+                </td>
+                <td>
+                  <a href={row.userUrl} target="_blank">{row.fullName}</a>
+                  <div class="slds-text-body_small slds-text-color_weak">{row.username}</div>
+                </td>
+                <td>
+                  {row.profileText}
+                  <span lwc:if={row.isAdmin} class="slds-badge slds-m-left_xx-small">{row.adminText}</span>
+                </td>
+                <td title={row.permissionDescription}>
+                  {row.permissionLabel}
+                  <div><span class={row.severityClass}>{row.severity}</span></div>
+                </td>
+                <td>
+                  {row.sourceName}
+                  <div class="slds-text-body_small slds-text-color_weak">{row.sourceType}</div>
+                </td>
+                <td>
+                  {row.heldForText}
+                  <div class="slds-text-body_small slds-text-color_weak">
+                    <lightning-formatted-date-time value={row.heldSince} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                  </div>
+                </td>
+                <td>
+                  <lightning-formatted-date-time value={row.expirationDate} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                </td>
+                <td>
+                  {row.lastLoginText}
+                  <lightning-formatted-date-time value={row.lastLoginDate} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                </td>
+                <td class="reason-cell">{row.reasonText}</td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <p lwc:if={hasNoRows} class="slds-text-color_weak slds-p-around_small">No grants match these filters.</p>
+      </div>
+
+      <div class="slds-m-top_medium">
+        <lightning-button variant="base" label={permissionListToggleLabel} onclick={handleTogglePermissionList}></lightning-button>
+        <template lwc:if={showPermissionList}>
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_x-small">
+            <thead>
+              <tr class="slds-line-height_reset">
+                <th scope="col">Permission</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Why it's dangerous</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template for:each={permissions} for:item="permission">
+                <tr key={permission.apiName}>
+                  <td>{permission.label}</td>
+                  <td><span class={permission.severityClass}>{permission.severity}</span></td>
+                  <td class="reason-cell">{permission.description}</td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </template>
+      </div>
+    </template>
+  </div>
+</template>

@@ -1,0 +1,172 @@
+.page-container {
+  max-width: 100%;
+  position: relative;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.control-narrow {
+  width: 9rem;
+}
+
+.control {
+  width: 10rem;
+}
+
+.control-wide {
+  width: 15rem;
+}
+
+.control-checkbox {
+  padding-bottom: 0.5rem;
+}
+
+.control-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.legend {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  margin-right: 0.25rem;
+  vertical-align: middle;
+}
+
+.status-dot_red {
+  background: #ba0517;
+}
+
+.status-dot_amber {
+  background: #dd7a01;
+}
+
+.status-dot_green {
+  background: #2e844a;
+}
+
+.status-text {
+  vertical-align: middle;
+}
+
+.summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 9rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #dddbda;
+  border-left-width: 0.5rem;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.summary-tile:hover {
+  background: #f3f3f3;
+}
+
+.summary-tile_red {
+  border-left-color: #ba0517;
+}
+
+.summary-tile_amber {
+  border-left-color: #dd7a01;
+}
+
+.summary-tile_green {
+  border-left-color: #2e844a;
+}
+
+.summary-count {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.summary-label {
+  font-size: 0.75rem;
+  color: #444444;
+}
+
+.summary-meta {
+  align-self: center;
+}
+
+.table-container {
+  overflow-x: auto;
+}
+
+.risk-table td {
+  vertical-align: top;
+  white-space: normal;
+}
+
+.risk-row_red {
+  background: #fef1ee;
+}
+
+.risk-row_amber {
+  background: #fff8e8;
+}
+
+.reason-cell {
+  min-width: 16rem;
+  max-width: 28rem;
+  white-space: normal;
+}
+
+.sort-button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.severity-badge {
+  display: inline-block;
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.severity-badge_critical {
+  background: #ba0517;
+  color: #ffffff;
+}
+
+.severity-badge_high {
+  background: #fe9339;
+  color: #181818;
+}
+
+.severity-badge_medium {
+  background: #e5e5e5;
+  color: #181818;
+}

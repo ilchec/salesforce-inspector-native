@@ -42,13 +42,20 @@ public with sharing class InspectorNativeFieldPermissions {
     }
 
     @AuraEnabled
-    public static void grantFieldPermissions(String objectApiName, String fieldApiName, List<InspectorNativeFieldPermissionGrant> grants) {
+    // grantsJson is a JSON array of InspectorNativeFieldPermissionGrant, not a typed List parameter:
+    // called from LWC, a List<InspectorNativeFieldPermissionGrant> parameter arrived with every
+    // property null, so this silently granted nothing (same issue InspectorNativeFieldSpec documents).
+    public static void grantFieldPermissions(String objectApiName, String fieldApiName, String grantsJson) {
+        List<InspectorNativeFieldPermissionGrant> grants = String.isNotBlank(grantsJson)
+            ? (List<InspectorNativeFieldPermissionGrant>) JSON.deserialize(grantsJson, List<InspectorNativeFieldPermissionGrant>.class)
+            : new List<InspectorNativeFieldPermissionGrant>();
         String fullFieldName = objectApiName + '.' + fieldApiName;
         Set<Id> permissionSetIds = new Set<Id>();
         for (InspectorNativeFieldPermissionGrant grant : grants) {
-            if (String.isNotBlank(grant.permissionSetId)) {
-                permissionSetIds.add(grant.permissionSetId);
+            if (String.isBlank(grant.permissionSetId)) {
+                throw new AuraHandledException('A field permission grant arrived without a permission set Id.');
             }
+            permissionSetIds.add(grant.permissionSetId);
         }
         if (permissionSetIds.isEmpty()) {
             return;

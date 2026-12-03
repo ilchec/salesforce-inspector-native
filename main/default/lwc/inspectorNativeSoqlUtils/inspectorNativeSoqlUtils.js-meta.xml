@@ -2,5 +2,5 @@
 <LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>67.0</apiVersion>
     <isExposed>false</isExposed>
-    <description>Pure functions for the Data Export tab: the field picker's option list, the paginated GraphQL export query, and extracting rows from one page's response.</description>
+    <description>Pure SOQL helpers for the Data Export tab: clause parser, editor autocomplete, Query Builder SOQL generation, display-limit and keyset-page rewriting.</description>
 </LightningComponentBundle>

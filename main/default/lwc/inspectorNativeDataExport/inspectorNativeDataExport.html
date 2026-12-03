@@ -1,55 +1,258 @@
 <template>
   <div class="slds-p-around_medium page-container">
-    <a data-id="download-link" class="slds-assistive-text"></a>
+    <a data-id="download-link" class="slds-assistive-text">download</a>
 
-    <div class="selector-row">
-      <div class="selector-item">
-        <lightning-combobox
-          label="Object"
-          placeholder="Select an object..."
-          options={objectOptions}
-          value={selectedObjectApiName}
-          disabled={isLoadingObjects}
-          onchange={handleObjectSelect}
-        ></lightning-combobox>
-      </div>
-      <div lwc:if={hasSelectedObject} class="selector-item">
-        <lightning-input
-          type="number"
-          label="Max rows (optional)"
-          placeholder="No limit"
-          value={maxRowsInput}
-          onchange={handleMaxRowsChange}
-        ></lightning-input>
-      </div>
-    </div>
+    <lightning-tabset active-tab-value={activeTab} variant="scoped">
+      <!-- SOQL editor -->
+      <lightning-tab label="SOQL Query" value="soql" onactive={handleTabActive}>
+        <div class="editor-wrapper">
+          <label class="slds-form-element__label" for="soql-editor">SOQL query</label>
+          <textarea
+            id="soql-editor"
+            class="soql-editor slds-textarea"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="SELECT Id, Name FROM Account WHERE ... (suggestions appear as you type)"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showSuggestionList}
+            aria-controls="soql-suggestions"
+            aria-activedescendant={activeDescendant}
+            oninput={handleEditorInput}
+            onclick={handleEditorClick}
+            onkeydown={handleEditorKeyDown}
+            onkeyup={handleEditorKeyUp}
+            onblur={handleEditorBlur}
+          ></textarea>
+          <ul lwc:if={showSuggestionList} id="soql-suggestions" class="suggestion-list" role="listbox" aria-label="Suggestions">
+            <template for:each={suggestionItems} for:item="item">
+              <li
+                key={item.key}
+                id={item.domId}
+                class={item.className}
+                role="option"
+                aria-selected={item.ariaSelected}
+                data-index={item.index}
+                onmousedown={handleSuggestionMouseDown}
+              >
+                <span class="suggestion-value">{item.label}</span>
+                <span class="suggestion-detail">{item.detail}</span>
+              </li>
+            </template>
+          </ul>
+          <p lwc:if={suggestionHint} class="slds-text-body_small slds-text-color_weak">{suggestionHint}</p>
+        </div>
+        <p class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">
+          Tab or Enter accepts a suggestion, ↑/↓ choose, Ctrl+Space shows suggestions, Ctrl/⌘+Enter runs the query.
+        </p>
+        <div class="button-row slds-m-top_small">
+          <lightning-button variant="brand" label="Run Query" icon-name="utility:play" onclick={handleRunSoql} disabled={isRunDisabled}></lightning-button>
+          <template lwc:if={hasHistory}>
+            <lightning-combobox
+              class="history-picker"
+              label="Recent queries"
+              variant="label-hidden"
+              placeholder="Recent queries…"
+              options={historyOptions}
+              onchange={handleHistorySelect}
+            ></lightning-combobox>
+            <lightning-button variant="base" label="Clear history" onclick={handleClearHistory}></lightning-button>
+          </template>
+        </div>
+      </lightning-tab>
+
+      <!-- Query Builder -->
+      <lightning-tab label="Query Builder" value="builder" onactive={handleTabActive}>
+        <div class="builder-top">
+          <lightning-combobox
+            class="builder-object"
+            label="Object"
+            placeholder="Select an object…"
+            options={objectOptions}
+            value={builderObject}
+            onchange={handleObjectChange}
+          ></lightning-combobox>
+          <lightning-input class="builder-limit" type="number" min="1" label="Limit" placeholder="No limit" value={builderLimit} onchange={handleBuilderLimitChange}></lightning-input>
+          <lightning-input
+            class="builder-count"
+            type="checkbox"
+            label="Count records (COUNT)"
+            checked={countRecords}
+            onchange={handleCountRecordsChange}
+          ></lightning-input>
+        </div>
+
+        <lightning-spinner lwc:if={isBuilderLoading} alternative-text="Loading fields" size="small"></lightning-spinner>
+
+        <template lwc:if={hasBuilderFields}>
+          <div class="builder-columns slds-m-top_medium">
+            <section class="builder-panel">
+              <h3 class="slds-text-heading_small">Fields</h3>
+              <lightning-input type="search" label="Search fields" variant="label-hidden" placeholder="Search fields…" value={fieldSearch} onchange={handleFieldSearch}></lightning-input>
+              <div class="panel-actions">
+                <lightning-button variant="base" label="Select all shown" onclick={handleSelectAllShown}></lightning-button>
+                <lightning-button variant="base" label="Clear" onclick={handleClearFields}></lightning-button>
+              </div>
+              <ul class="field-list">
+                <template for:each={availableFieldItems} for:item="field">
+                  <li key={field.name}>
+                    <label class="field-option" title={field.title}>
+                      <input type="checkbox" checked={field.isSelected} data-name={field.name} onchange={handleFieldToggle} />
+                      <span class="field-label">{field.label}</span>
+                      <span class="field-api">{field.name}</span>
+                      <span class="field-type">{field.typeText}</span>
+                    </label>
+                  </li>
+                </template>
+              </ul>
+            </section>
+
+            <section class="builder-panel">
+              <h3 class="slds-text-heading_small">Selected fields <span class="slds-text-body_small slds-text-color_weak">({selectedFieldCountText})</span></h3>
+              <p lwc:if={hasSelectedFields} class="slds-text-body_small slds-text-color_weak">
+                Pick a function per field to aggregate (COUNT, SUM, AVG, MIN, MAX...) or to Group by.
+              </p>
+              <p lwc:else class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">Tick fields on the left. With none selected the query returns Id (or COUNT() if "Count records" is on).</p>
+              <table lwc:if={hasSelectedFields} class="slds-table slds-table_cell-buffer slds-table_bordered selected-table">
+                <tbody>
+                  <template for:each={selectedFieldRows} for:item="field" for:index="index">
+                    <tr key={field.name}>
+                      <td>
+                        <div class="field-label">{field.label}</div>
+                        <div class="field-api">{field.name}</div>
+                      </td>
+                      <td class="function-cell">
+                        <lightning-combobox
+                          label="Function"
+                          variant="label-hidden"
+                          options={field.aggregateOptions}
+                          value={field.aggregateValue}
+                          data-name={field.name}
+                          onchange={handleAggregateChange}
+                        ></lightning-combobox>
+                      </td>
+                      <td class="action-cell">
+                        <lightning-button-icon icon-name="utility:arrowup" variant="bare" alternative-text="Move up" data-index={index} data-direction="up" onclick={handleMoveField}></lightning-button-icon>
+                        <lightning-button-icon icon-name="utility:arrowdown" variant="bare" alternative-text="Move down" data-index={index} data-direction="down" onclick={handleMoveField}></lightning-button-icon>
+                        <lightning-button-icon icon-name="utility:close" variant="bare" alternative-text="Remove field" data-name={field.name} onclick={handleRemoveField}></lightning-button-icon>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </section>
+          </div>
+
+          <section class="slds-m-top_medium">
+            <div class="section-header">
+              <h3 class="slds-text-heading_small">Filters (WHERE)</h3>
+              <lightning-radio-group
+                lwc:if={hasManyConditions}
+                name="conditionLogic"
+                label="Match"
+                variant="label-inline"
+                type="button"
+                options={logicOptions}
+                value={conditionLogic}
+                onchange={handleLogicChange}
+              ></lightning-radio-group>
+            </div>
+            <template for:each={conditionRows} for:item="condition">
+              <div key={condition.id} class="condition-row">
+                <lightning-combobox
+                  class="condition-field"
+                  label="Field"
+                  placeholder="Field…"
+                  options={filterFieldOptions}
+                  value={condition.field}
+                  data-id={condition.id}
+                  data-prop="field"
+                  onchange={handleConditionChange}
+                ></lightning-combobox>
+                <lightning-combobox
+                  class="condition-operator"
+                  label="Operator"
+                  options={operatorOptions}
+                  value={condition.operator}
+                  data-id={condition.id}
+                  data-prop="operator"
+                  onchange={handleConditionChange}
+                ></lightning-combobox>
+                <lightning-input
+                  lwc:if={condition.needsValue}
+                  class="condition-value"
+                  label="Value"
+                  placeholder="e.g. Acme, 1000, 2026-01-31, LAST_N_DAYS:30"
+                  value={condition.value}
+                  data-id={condition.id}
+                  data-prop="value"
+                  onchange={handleConditionChange}
+                ></lightning-input>
+                <lightning-button-icon icon-name="utility:delete" alternative-text="Remove filter" data-id={condition.id} onclick={handleRemoveCondition} class="condition-remove"></lightning-button-icon>
+              </div>
+            </template>
+            <lightning-button label="Add filter" icon-name="utility:add" onclick={handleAddCondition} class="slds-m-top_x-small"></lightning-button>
+          </section>
+
+          <section class="slds-m-top_medium">
+            <h3 class="slds-text-heading_small">Sort (ORDER BY)</h3>
+            <div class="condition-row">
+              <lightning-combobox class="condition-field" label="Sort by" options={sortFieldOptions} value={orderField} data-prop="orderField" onchange={handleOrderChange}></lightning-combobox>
+              <lightning-combobox class="condition-operator" label="Direction" options={directionOptions} value={orderDirection} data-prop="orderDirection" onchange={handleOrderChange}></lightning-combobox>
+              <lightning-combobox class="condition-operator" label="Nulls" options={nullsOptions} value={orderNulls} data-prop="orderNulls" onchange={handleOrderChange}></lightning-combobox>
+            </div>
+          </section>
+
+          <section class="slds-m-top_medium">
+            <h3 class="slds-text-heading_small">SOQL</h3>
+            <pre class="soql-preview">{builtSoql}</pre>
+            <template for:each={builderNotes} for:item="note">
+              <p key={note.key} class="slds-text-body_small slds-text-color_weak">{note.text}</p>
+            </template>
+            <div class="button-row slds-m-top_small">
+              <lightning-button variant="brand" label="Run Query" icon-name="utility:play" onclick={handleRunBuilder} disabled={isBuilderRunDisabled}></lightning-button>
+              <lightning-button label="Edit as SOQL" icon-name="utility:edit" onclick={handleEditAsSoql} disabled={isBuilderRunDisabled}></lightning-button>
+            </div>
+          </section>
+        </template>
+      </lightning-tab>
+    </lightning-tabset>
 
     <div lwc:if={errorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
-      <span>{errorText}</span>
+      <span class="error-text">{errorText}</span>
     </div>
 
-    <lightning-spinner lwc:if={isLoadingObjects} alternative-text="Loading objects" size="medium"></lightning-spinner>
+    <lightning-spinner lwc:if={isRunning} alternative-text="Running query" size="medium"></lightning-spinner>
 
-    <template lwc:if={hasSchemaLoaded}>
-      <div class="slds-m-top_medium">
-        <lightning-dual-listbox
-          label="Fields to export"
-          source-label="Available"
-          selected-label="Selected"
-          options={fieldOptions}
-          value={selectedFieldApiNames}
-          onchange={handleFieldSelectionChange}
-        ></lightning-dual-listbox>
+    <template lwc:if={hasResults}>
+      <div class="results-header slds-m-top_medium">
+        <p class="slds-text-body_regular">{resultSummary}</p>
+        <div lwc:if={canExport} class="export-actions">
+          <span lwc:if={exportStatus} class="slds-text-body_small slds-text-color_weak">{exportStatus}</span>
+          <lightning-button label={exportButtonLabel} icon-name="utility:download" onclick={handleExportAll} disabled={isExporting}></lightning-button>
+        </div>
       </div>
 
-      <div class="slds-m-top_medium">
-        <lightning-button
-          variant="brand"
-          label={exportButtonLabel}
-          icon-name="utility:download"
-          disabled={isExportDisabled}
-          onclick={handleExportClick}
-        ></lightning-button>
+      <div lwc:if={isCountResult} class="count-result slds-box slds-m-top_small">
+        <div class="count-number">{formattedCount}</div>
+        <div class="slds-text-color_weak">matching record(s)</div>
+      </div>
+
+      <p lwc:if={isEmptyResult} class="slds-text-align_center slds-text-color_weak slds-p-around_medium">No records found.</p>
+
+      <div lwc:if={isAggregateResult} class="slds-m-top_small aggregate-table">
+        <lightning-datatable key-field="_key" data={aggregateRows} columns={aggregateColumns} hide-checkbox-column></lightning-datatable>
+      </div>
+
+      <div lwc:if={isRecordResult} class="slds-m-top_small">
+        <c-inspector-native-record-entry
+          query-mode
+          object-api-name={resultObjectApiName}
+          query-field-api-names={resultColumns}
+          query-records={resultRecords}
+          ondone={handleGridReset}
+          oncancel={handleGridReset}
+        ></c-inspector-native-record-entry>
       </div>
     </template>
   </div>

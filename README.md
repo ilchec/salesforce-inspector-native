@@ -49,8 +49,7 @@ security (see [What writes to your org](#what-writes-to-your-org)).
 | Section | Tool | What it does |
 |---|---|---|
 | **Data** | Create Records | Bulk create or upsert records in a grid. Paste from Excel, import a CSV with column auto-mapping, or type rows directly. |
-| | Query Records | Run SOQL (parent fields like `Owner.Name` included), then view, inline-edit, export to CSV or bulk-delete the results. |
-| | Data Export | Choose an object and fields, then download a full CSV. Pages through results past the 200-row limit, up to 50,000 rows. |
+| | Data Export & Query | Write SOQL with suggestions as you type (objects, fields, relationships, picklist values, keywords), or build the query point and click: fields, aggregate functions (COUNT, SUM, AVG, MIN, MAX), group by, filters, sort and limit. View, inline-edit or bulk-delete the results, and export every matching row to CSV (up to 50,000). |
 | | Data Masking | Overwrite names, emails, phones and text with fake values on filtered records, for scrubbing a sandbox. Preview first, then apply. |
 | **Schema** | Schema Explorer | Every field on an object in one searchable table: type, references, required, unique, external ID, createable, updateable. |
 | | Relationship Map | What an object looks up to and what looks up to it. Click any node to re-center the map on it. |
@@ -63,6 +62,7 @@ security (see [What writes to your org](#what-writes-to-your-org)).
 | | Org Chart | Browse the manager hierarchy: who someone reports to and who reports to them. |
 | | Record Access Inspector | Why a user can or can't see a record: Read, Edit, Delete, Transfer and max access level. |
 | | User Comparison | Two users side by side: settings, profile, role, permission sets, groups and queues, with differences highlighted. |
+| | Permission Risk | Who holds dangerous system permissions (Modify All Data, Author Apex, Manage Users, View All Data...), through which profile, permission set or group, and for how long, with a red/amber/green rating and adjustable thresholds. |
 | **Org Info** | Limits and Licenses | Org limits as gauges and license usage as bars, highest usage first. |
 
 The [project site](https://ilchec.github.io/salesforce-inspector-native/) has a walkthrough video and
@@ -81,7 +81,8 @@ include. Grant it through a separate permission set for admins only:
 |---|---|
 | Field Creator, Picklist Manager, FLS Matrix (saving) | **Customize Application** (Salesforce requires it for any schema change) |
 | Permissions and Groups | **Assign Permission Sets** for permission sets/groups. For public groups, the right to manage groups (normally **Manage Users**) |
-| Query Records, Data Masking | None, but Query Records allows general-purpose SOQL. Grant it as carefully as you would Data Loader or Workbench. |
+| Permission Risk | **View Setup and Configuration**, to read permission sets and their assignments |
+| Data Export & Query, Data Masking | None, but Data Export & Query allows general-purpose SOQL. Grant it as carefully as you would Data Loader or Workbench. |
 | All other tools | None |
 
 No Remote Site Setting, Named Credential or Connected App is needed. The tools that use the Tooling
@@ -91,10 +92,10 @@ API call your org's own domain.
 
 | Changes data | Changes schema or security | Read-only |
 |---|---|---|
-| Create Records, Query Records (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups | Data Export, Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Limits and Licenses |
+| Create Records, Data Export & Query (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups | Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Permission Risk, Limits and Licenses |
 
 Each tool that writes stages changes first and only writes when you click Save, Apply or Deploy.
-The one exception is **Delete Selected** in Query Records, which deletes as soon as you confirm.
+The one exception is **Delete Selected** in Data Export & Query, which deletes as soon as you confirm. To delete, click **Edit** on the results first, then tick rows.
 
 ## Showing or hiding tools
 
@@ -112,8 +113,16 @@ links straight there.
 - **Picklist Manager** works on custom picklist fields with their own value set. It doesn't support
   standard picklists or global value sets. Salesforce's API can't delete a value, so the tool can
   only deactivate one.
-- **Query Records** doesn't support child-relationship subqueries. Results show one row per
-  top-level record.
+- **Data Export & Query** shows at most 200 rows on screen (export gets up to 50,000). Child-relationship
+  subqueries run, but their rows aren't shown: results show one row per top-level record. A query sorted
+  by a field other than Id is exported in one request rather than paged, so a very large one can hit
+  Salesforce's heap limit - add a filter, or sort by Id.
+- **Permission Risk** shows how long a permission has been held from the assignment's last change
+  (Salesforce keeps no original grant date) and treats a user as an admin when their profile grants
+  Modify All Data. It reads at most 10,000 assignments.
+- **Field Creator** creates fields that nobody can see until field-level security is granted - grant
+  it in the same run (the permission set pickers), or later in FLS Matrix. Until then the field is
+  hidden in the other tools too, even for admins.
 - **Impact Analysis** depends on the Dependency API. That API doesn't cover Reports, returns at most
   2,000 references, and reports Flow references less completely than Apex or formula references.
 - **Data Masking** handles up to 200 records per run.

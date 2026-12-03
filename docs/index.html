@@ -245,30 +245,19 @@ sf project deploy start --target-org myorg</code></pre>
           <li>To update existing records instead of creating duplicates, tick <strong>Match key</strong> (or use <strong>Match Fields</strong>) on a unique field.</li>
           <li>Click <strong>Save</strong> and choose <em>Partial success</em> or <em>All or nothing</em>. The results link to every saved record.</li>
         </ol>
-        <p class="note"><strong>Download CSV Template</strong> gives you a file with the right headers for the chosen layout.</p>
-      </article>
-      <article class="tool" id="query-records">
-        <header><h4>Query Records</h4><span class="tag rw">Writes</span></header>
-        <button class="watch" data-chapter="queryRecords">▶ Watch</button>
-        <p class="what">Run SOQL, then work with the results in place.</p>
-        <ol>
-          <li>Type a query, for example <code>SELECT Id, Name, Owner.Name FROM Account</code>, and click <strong>Execute Query</strong>.</li>
-          <li>Results open read-only. Click <strong>Edit</strong> to change values, then <strong>Save</strong>. Each edited row updates its own record.</li>
-          <li><strong>Export CSV</strong> downloads the grid as it is now, including unsaved edits.</li>
-          <li>To delete, tick rows and click <strong>Delete Selected</strong>, then confirm.</li>
-        </ol>
-        <p class="note">Parent fields such as <code>Account.Owner.Name</code> show as read-only columns. Child subqueries aren't supported. Results are capped at 200 rows, so use Data Export for more.</p>
+        <p class="note"><strong>Download CSV Template</strong> gives you a file with the right headers for the chosen layout. CSV files can use semicolons, commas or tabs, and headers can be API names or field labels.</p>
       </article>
       <article class="tool" id="data-export">
-        <header><h4>Data Export</h4><span class="tag ro">Read-only</span></header>
+        <header><h4>Data Export &amp; Query</h4><span class="tag rw">Writes</span></header>
         <button class="watch" data-chapter="dataExport">▶ Watch</button>
-        <p class="what">Download a full CSV of an object without writing SOQL.</p>
+        <p class="what">Query records with SOQL or point and click, then edit, delete or export them.</p>
         <ol>
-          <li>Pick an <strong>Object</strong>. Every field starts selected, so move out the ones you don't need.</li>
-          <li>Optionally set <strong>Max rows</strong>. Otherwise the export runs until the object runs out, up to 50,000 rows.</li>
-          <li>Click <strong>Export CSV</strong>. The file downloads in your browser.</li>
+          <li><strong>SOQL Query</strong> tab: type a query. Suggestions appear as you type, like Salesforce Inspector: objects after <code>FROM</code>, fields (and relationships such as <code>Owner.Name</code>), functions and keywords, and picklist values, date literals and booleans after an operator. <kbd>Tab</kbd> or <kbd>Enter</kbd> accepts, <kbd>Ctrl</kbd>+<kbd>Space</kbd> shows them, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> runs the query. Recent queries are kept in your browser.</li>
+          <li><strong>Query Builder</strong> tab: pick an <strong>Object</strong> and tick fields. Give a field a function (COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX) or <strong>Group by</strong>, or tick <strong>Count records</strong>. Add filters, a sort and a limit. The SOQL preview updates as you go, and <strong>Edit as SOQL</strong> opens it in the editor.</li>
+          <li>Record results open read-only in a grid. Click <strong>Edit</strong> to change values, then <strong>Save</strong>. To delete, tick rows and click <strong>Delete Selected</strong>. Aggregate results show as a table, and <code>COUNT()</code> as a number.</li>
+          <li><strong>Export all rows (CSV)</strong> downloads every matching record, past the 200 rows shown, up to 50,000.</li>
         </ol>
-        <p class="note">Values are raw rather than locale-formatted, so the file can go straight back into Create Records.</p>
+        <p class="note">Parent fields such as <code>Account.Owner.Name</code> show as read-only columns. Child subqueries aren't shown. Export pages through the results by Id. A query sorted by another field is exported in one go instead.</p>
       </article>
       <article class="tool" id="data-masking">
         <header><h4>Data Masking</h4><span class="tag rw">Writes</span></header>
@@ -280,7 +269,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Click <strong>Preview Masking</strong> to see the replacement values. Nothing is written yet.</li>
           <li>Click <strong>Apply Masking</strong>. You get a result for each record.</li>
         </ol>
-        <p class="note">Up to 200 records per run. Only fields you can update are offered.</p>
+        <p class="note">Up to 200 records per run. Only fields you can update are offered. Blank values stay blank.</p>
       </article>
     </div>
 
@@ -317,7 +306,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li><strong>Permissions</strong> sets Read/Edit per permission set. <strong>Apply to All Fields</strong> copies it to every row.</li>
           <li>Use the copy icon to clone a row, or <strong>Add Row</strong> for more. Then click <strong>Deploy Fields</strong>.</li>
         </ol>
-        <p class="note">Needs <em>Customize Application</em>. Lookup and Master-Detail aren't supported.</p>
+        <p class="note">Needs <em>Customize Application</em>. Lookup and Master-Detail aren't supported. A new field is visible to nobody, admins included, until field-level security is granted, so pick permission sets here or grant access later in FLS Matrix.</p>
       </article>
       <article class="tool" id="picklist-manager">
         <header><h4>Picklist Manager</h4><span class="tag rw">Writes</span></header>
@@ -336,7 +325,7 @@ sf project deploy start --target-org myorg</code></pre>
         <button class="watch" data-chapter="impactAnalysis">▶ Watch</button>
         <p class="what">Find what uses a custom field or object before you change it.</p>
         <ol>
-          <li>Pick an <strong>Object</strong> and a <strong>Custom field</strong>, or turn on <strong>Whole object</strong>.</li>
+          <li>Pick an <strong>Object</strong> and a <strong>Custom field</strong>, or turn on <strong>Whole object</strong> (custom objects only).</li>
           <li>Click <strong>Analyze</strong>. References are grouped by type: flows, Apex, layouts, formula fields, validation rules and more.</li>
         </ol>
         <p class="note">Uses Salesforce's Dependency API, which doesn't include Reports and is capped at 2,000 references. An empty result means nothing was found. It doesn't guarantee nothing depends on the field.</p>
@@ -350,7 +339,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Matches are grouped into Custom Label, Object, Field (label or help text) and Picklist Value.</li>
           <li>Each result links to the right place to add the translation.</li>
         </ol>
-        <p class="note">Results are capped at 100. In orgs with many managed packages, a search can take a few seconds.</p>
+        <p class="note">Results are capped at 100. History, Share, Feed and Change Event objects are skipped. In orgs with many managed packages, a search can take a few seconds.</p>
       </article>
     </div>
 
@@ -365,7 +354,7 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Click <strong>Next: Select Users</strong>, then search by name, username or email and tick the users.</li>
           <li>Optionally set an <strong>Expiration Date</strong> (permission sets and groups only), then click <strong>Assign</strong>.</li>
         </ol>
-        <p class="note">You get one result row per user and item. Re-assigning updates the expiry date instead of failing.</p>
+        <p class="note">You get one result row per user and item. Re-assigning updates the expiry date instead of failing, and adding someone already in a public group is reported as "Already a member".</p>
       </article>
       <article class="tool" id="fls-matrix">
         <header><h4>FLS Matrix</h4><span class="tag rw">Writes</span></header>
@@ -407,6 +396,18 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Only differences show by default, highlighted. Turn on <strong>Show All</strong> to see everything.</li>
         </ol>
       </article>
+      <article class="tool" id="permission-risk">
+        <header><h4>Permission Risk</h4><span class="tag ro">Read-only</span></header>
+        <button class="watch" data-chapter="permissionRisk">▶ Watch</button>
+        <p class="what">Find users who hold dangerous permissions they probably shouldn't, or have held too long.</p>
+        <ol>
+          <li>Open the tool. It lists every active user holding one of 34 dangerous system permissions, such as Modify All Data, Author Apex, Manage Users, View All Data and Export Reports. It shows how they got it (profile, permission set or permission set group) and for how long.</li>
+          <li>Each grant gets a traffic light. <strong>Red</strong>: a non-admin has held a critical or high permission longer than the threshold with no expiry date. <strong>Amber</strong>: worth a look. <strong>Green</strong>: expected, for example an admin. A user who hasn't logged in for the dormant threshold moves up one colour. The <strong>Why</strong> column explains each rating.</li>
+          <li>Set <strong>Too long after</strong> and <strong>Dormant after</strong> (days) to your policy. Filter by status, severity, permission or text, click a summary tile to show only that colour, and click a column header to sort.</li>
+          <li><strong>Export CSV</strong> downloads the filtered list. <strong>Show the permissions checked</strong> lists every permission with why it's dangerous.</li>
+        </ol>
+        <p class="note">An admin is a user whose profile grants Modify All Data. Salesforce's own system users (Automated Process, Platform Integration User and so on) are hidden by default. "Held for" counts from when the assignment was made or last changed, because Salesforce doesn't keep the original grant date.</p>
+      </article>
     </div>
 
     <div class="group-title"><h3>Org Info</h3><span>Capacity at a glance</span></div>
@@ -443,7 +444,8 @@ sf project deploy start --target-org myorg</code></pre>
         <tbody>
           <tr><td>Field Creator, Picklist Manager, FLS Matrix (saving)</td><td><strong>Customize Application</strong>. Salesforce requires it for any schema change.</td></tr>
           <tr><td>Permissions and Groups</td><td><strong>Assign Permission Sets</strong> for permission sets and groups. For public groups, the right to manage groups (normally <strong>Manage Users</strong>).</td></tr>
-          <tr><td>Query Records</td><td>Nothing extra. It allows general-purpose SOQL, so assign it as carefully as you would Data Loader or Workbench.</td></tr>
+          <tr><td>Data Export &amp; Query</td><td>Nothing extra. It allows general-purpose SOQL, so assign it as carefully as you would Data Loader or Workbench.</td></tr>
+          <tr><td>Permission Risk</td><td><strong>View Setup and Configuration</strong>, to read permission sets and their assignments.</td></tr>
           <tr><td>All other tools</td><td>Nothing extra.</td></tr>
         </tbody>
       </table>
@@ -468,7 +470,7 @@ sf project deploy start --target-org myorg</code></pre>
 </footer>
 
 <script>
-const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0},{"id":"createRecords","title":"Create Records","start":17.3},{"id":"queryRecords","title":"Query Records","start":57.9},{"id":"dataExport","title":"Data Export","start":107.3},{"id":"dataMasking","title":"Data Masking","start":127.9},{"id":"schemaExplorer","title":"Schema Explorer","start":163.1},{"id":"relationshipMap","title":"Relationship Map","start":182.4},{"id":"fieldCreator","title":"Field Creator","start":205.9},{"id":"picklistManager","title":"Picklist Manager","start":248.1},{"id":"impactAnalysis","title":"Impact Analysis","start":277.5},{"id":"translationFinder","title":"Translation Finder","start":297.9},{"id":"permissionsGroups","title":"Permissions and Groups","start":313},{"id":"flsMatrix","title":"FLS Matrix","start":337.5},{"id":"orgChart","title":"Org Chart","start":365.5},{"id":"recordAccess","title":"Record Access Inspector","start":387},{"id":"userComparison","title":"User Comparison","start":405.6},{"id":"limitsLicenses","title":"Limits and Licenses","start":429.7},{"id":"tabSettings","title":"Tab Settings","start":446.4}];
+const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0},{"id":"createRecords","title":"Create Records","start":17.3},{"id":"dataExport","title":"Data Export & Query","start":57.45},{"id":"dataMasking","title":"Data Masking","start":119.69},{"id":"schemaExplorer","title":"Schema Explorer","start":154.34},{"id":"relationshipMap","title":"Relationship Map","start":173.64},{"id":"fieldCreator","title":"Field Creator","start":197.14},{"id":"picklistManager","title":"Picklist Manager","start":239.34},{"id":"impactAnalysis","title":"Impact Analysis","start":268.74},{"id":"translationFinder","title":"Translation Finder","start":289.14},{"id":"permissionsGroups","title":"Permissions and Groups","start":304.24},{"id":"flsMatrix","title":"FLS Matrix","start":328.74},{"id":"orgChart","title":"Org Chart","start":356.74},{"id":"recordAccess","title":"Record Access Inspector","start":378.24},{"id":"userComparison","title":"User Comparison","start":396.84},{"id":"permissionRisk","title":"Permission Risk","start":420.64},{"id":"limitsLicenses","title":"Limits and Licenses","start":454.64},{"id":"tabSettings","title":"Tab Settings","start":470.59}];
 const video = document.getElementById('video');
 const list = document.getElementById('chapterList');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

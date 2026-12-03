@@ -56,6 +56,12 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
     return Boolean(this._selectedObjectApiName);
   }
 
+  // Whole-object analysis looks the object up as a CustomObject in the Tooling API, so it only
+  // works for custom objects - don't offer it for standard ones.
+  get isCustomObjectSelected() {
+    return Boolean(this._selectedObjectApiName?.endsWith('__c'));
+  }
+
   @wire(getObjectInfo, { objectApiName: '$selectedObjectApiName' })
   wiredObjectInfo({ data, error }) {
     if (data) {
@@ -107,6 +113,9 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
     this._selectedFieldApiName = undefined;
     this._groupedResults = undefined;
     this._hasRun = false;
+    if (!this.isCustomObjectSelected) {
+      this.isWholeObjectMode = false;
+    }
     this.errorText = undefined;
   }
 

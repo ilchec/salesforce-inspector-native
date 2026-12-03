@@ -56,10 +56,14 @@ export class InspectorNativeQueryBridge {
    */
   handleResult({ data, errors }) {
     if (!this._pending) return;
-    if (data) {
+    // Errors win over data: a GraphQL validation error comes back as { data: {}, errors: [...] },
+    // and resolving on that empty data would look like a query that simply matched no records.
+    if (errors?.length) {
+      const error = new Error(errors[0]?.message || 'Unknown error running a lookup query');
+      error.graphqlErrors = errors;
+      this._pending.reject(error);
+    } else if (data) {
       this._pending.resolve(data);
-    } else if (errors) {
-      this._pending.reject(new Error(errors[0]?.message || 'Unknown error running a lookup query'));
     }
   }
 }

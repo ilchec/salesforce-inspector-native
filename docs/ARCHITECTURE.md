@@ -18,8 +18,8 @@ package does. For installing and using the app, start with the [README](../READM
   (`inspectorNativeRecordEntry`) and its helpers are this package's own copies, so the project
   deploys on its own with no dependencies.
 - **Stage, review, then write.** Every tool that changes data or metadata stages the change first
-  and writes only on an explicit Save/Apply/Deploy. The one exception - Query Records' Delete
-  Selected - always asks for confirmation.
+  and writes only on an explicit Save/Apply/Deploy. The one exception - Data Export & Query's
+  Delete Selected - always asks for confirmation.
 - **Tooling API without setup.** The four classes that need the Tooling API call the org's own
   domain using a session ID read from a tiny internal Visualforce page (`InspectorNativeSessionId`),
   so no Remote Site Setting, Named Credential or Connected App is needed.
@@ -32,19 +32,42 @@ package does. For installing and using the app, start with the [README](../READM
   match-key upserts against existing records, a Field View/Table View toggle, and save-mode options
   like ignoring layout-required fields. Finishing or cancelling resets the selectors; the results
   screen gives clickable links to every saved record.
-- **Query Records tab** - type a SOQL query and run it. Results render in the same Field View/Table
-  View grid, with a toolbar trimmed to what applies to already-queried records: **Export CSV** (the
-  current grid contents, including unsaved edits), **Delete Selected**, and the view toggle. Results
-  open **read-only** by default; click **Edit** to make the grid editable, click it again (now
-  **View Only**) to discard any unsaved changes and revert to the originally-queried values. Each
-  edited row saves as an **update** against the record it was queried from (its own Id, known up
-  front - no matching involved).
+- **Data Export & Query tab** - two inner tabs (a `lightning-tabset`) sharing one results area:
+  - **SOQL Query** - a native `<textarea>` (the suggestions need its caret position, which
+    `lightning-textarea` doesn't expose) with suggestions as you type, modelled on Salesforce
+    Inspector's: `SELECT` on an empty editor, objects after `FROM`, then the clause keywords; fields of
+    the scope's `FROM` object in SELECT/WHERE/GROUP BY/ORDER BY/HAVING (groupable/sortable/filterable
+    respected per clause), following relationships (`Account.Owner.Na` describes Account, then User);
+    aggregate functions; and after a comparison operator, the field's picklist values, date literals,
+    booleans or `null`. A semi-join or subquery (`IN (SELECT ... FROM Contact)`) uses its own `FROM`.
+    Tab/Enter accepts, ↑/↓ choose, Ctrl+Space shows, Ctrl/⌘+Enter runs. The last 20 queries are kept
+    in `localStorage`. Describes come from `InspectorNativeSoqlRunner.describeFields` (cacheable,
+    readable fields only), fetched on demand and cached per object.
+  - **Query Builder** - object, fields (searchable checklist), a per-field function (COUNT,
+    COUNT_DISTINCT, SUM, AVG, MIN, MAX - only those valid for the field type - or Group by), "Count
+    records", filters (equals, comparisons, contains/starts with, IN/NOT IN, includes/excludes, is
+    (not) blank; AND or OR), ORDER BY with NULLS FIRST/LAST, and LIMIT. Values are formatted by field
+    type (quoted and escaped text, raw numbers/booleans, date literals, a date typed for a datetime
+    field becomes midnight UTC). Once any function is used, plain fields go into GROUP BY
+    automatically, as SOQL requires, and a note says so. The live SOQL preview can be run or opened
+    in the editor ("Edit as SOQL").
 
-  Parent relationship traversal is supported, read-only (e.g. `SELECT Id, Name, Account.Name,
-  Account.Owner.Name FROM Contact`) - `InspectorNativeSoqlRunner` flattens each queried record's
-  populated fields into dot-path keys like `Account.Name`, to arbitrary depth. They render as
-  plain read-only text columns. Child-relationship subqueries (e.g. `(SELECT Id FROM Contacts)`)
-  are not supported - this grid only ever renders one row per top-level queried record.
+  Both run through `InspectorNativeSoqlRunner.runQuery` (user mode). Record queries get a display
+  LIMIT of 201 added (or a larger user LIMIT lowered) so the extra row shows there is more; the first
+  200 open in the same Field View/Table View grid Create Records uses (`inspectorNativeRecordEntry`
+  in `queryMode`): read-only until **Edit**, each edited row saved as an update against its own Id,
+  **Export CSV** of the grid as it is, and **Delete Selected**. Parent fields (`Account.Owner.Name`)
+  are flattened to dot-path keys server-side and render as read-only columns; child subqueries run
+  but aren't shown. Columns follow the SELECT list (Apex returns keys alphabetically, and the
+  flattening adds keys nobody asked for, such as `Owner.Id`). Aggregate results (AggregateResult rows,
+  `exprN` names for unaliased functions) show in a read-only `lightning-datatable`; `COUNT()` runs
+  through `Database.countQuery` and shows the number.
+
+  **Export all rows** pages through the whole result by Id (keyset pagination: the user's WHERE plus
+  `Id > :lastId ORDER BY Id LIMIT 2000`, Id added to the SELECT for paging and dropped from the CSV
+  if not asked for), up to the user's LIMIT or 50,000 rows. A query sorted by something other than Id
+  or using OFFSET can't be paged that way and is fetched in one request instead. Parsing, suggestions,
+  the builder's SOQL and all this rewriting are pure functions in `inspectorNativeSoqlUtils`.
 
   **Delete Selected** bulk-deletes checked rows via an immediate GraphQL mutation, asks for
   confirmation first, and is the only action in this app that writes to the org the moment you
@@ -196,16 +219,11 @@ package does. For installing and using the app, start with the [README](../READM
   selected object | Children. Click any node to re-center the map on it. Each column is a
   fixed-height, independently-scrolling list, starting with the first 25 rows and revealing 25 more
   per **Show More** click.
-- **Data Export tab** - object + field picker instead of hand-typed SOQL, streaming a full CSV
-  export past Query Records' 200-row cap via cursor pagination, looping pages client-side until the
-  object is exhausted or a 50,000-row safety cap is hit (an optional "Max rows" input narrows that
-  further). Exports raw field values, not locale-formatted display values - meant to be
-  re-importable via this app's own Create Records CSV import.
 - **Data Masking tab** - overwrite a small, fixed set of built-in fake values (name/email/phone/
   generic text) across a chosen object's records - for scrubbing a sandbox before handing it to a
   vendor or QA, without Data Loader. No new Apex at all: reuses `InspectorNativeSoqlRunner` (the
-  same read path Query Records already uses) for the read, and this app's existing GraphQL mutation
-  builders (the same ones Query Records already trusts to save edited rows) for the write. **Preview-
+  same read path Data Export & Query uses) for the read, and this app's existing GraphQL mutation
+  builders (the same ones Data Export & Query trusts to save edited rows) for the write. **Preview-
   then-apply, not a silent overwrite** - Preview runs the read and generates the replacement values
   without touching anything; Apply is the only step that writes, and shows exactly what changed per
   record afterward. Field picker is restricted to updateable text/email/phone fields - a formula,
@@ -320,22 +338,56 @@ package does. For installing and using the app, start with the [README](../READM
   has is shown, Standard/package-provided ones included, since the point is visibility into
   everything assigned, not what's safe to edit.
 
+- **Permission Risk tab** - every active user holding one of up to 34 "dangerous" system
+  permissions, rated red/amber/green. The list (severity and reason for each) lives in
+  `InspectorNativePermissionRisk.DANGEROUS_PERMISSIONS`: **Critical** - Modify All Data, Author Apex,
+  Manage Users, Manage Profiles and Permission Sets, Modify Metadata, Manage Encryption Keys;
+  **High** - View All Data, Customize Application, Assign Permission Sets, Manage Sharing, Manage
+  Internal Users, Reset User Passwords and Unlock Users, Manage Connected Apps, Manage Auth Providers, Manage IP Addresses,
+  Manage Login Access Policies, Manage Password Policies, Manage MFA in API, Manage
+  Certificates, Manage Named Credentials, View Encrypted Data, Download AppExchange Packages, Bulk API
+  Hard Delete, Query All Files; **Medium** - View Setup, Export Reports, Manage Roles, Transfer Record,
+  View All Users, View All Profiles, Edit Read Only Fields, Password Never Expires, Manage Data
+  Integrations, View Event Log Files. Only the ones present in the org's PermissionSet describe are
+  queried.
+
+  Apex (`getRiskReport`) finds every PermissionSet (profile-owned, regular and group-aggregate)
+  granting any of them, then their active assignments to active users (at most 10,000; the tab says
+  when that cap is hit). One row per user × permission × source: Profile, Permission Set, or
+  Permission Set Group. "Held since" is the assignment's `SystemModstamp` - PermissionSetAssignment
+  has no CreatedDate, so this is when it was made or last changed (e.g. its expiry edited); for a
+  profile, when the user got it. A user is an **admin** when their profile grants Modify All Data -
+  a permission set doesn't make someone an admin, since a permission set granting Modify All Data to
+  a non-admin is exactly what this should flag. Salesforce-managed system users (Automated Process,
+  Platform Integration User, the Analytics Cloud integration/security users, Chatter Expert) are
+  flagged and hidden by default.
+
+  The rating is client-side (`inspectorNativePermissionRiskUtils.rateRow`), so thresholds re-rate
+  instantly: admins are green; a non-admin with a Critical/High permission is amber, red once held
+  longer than "Too long after" (30 days by default) with no future expiry date; a Medium permission
+  is green, amber after the threshold without expiry; a dormant user (no login for "Dormant after",
+  90 days by default, or never) moves up one colour; system users are capped at amber and never
+  dormant. Each row carries the sentences explaining its colour. Filters, sortable columns, summary
+  tiles (click to filter) and a CSV export of the filtered rows.
+
 ## Where Apex is used
 
 Everything above is UI API/GraphQL except: the object list, running SOQL, field deployment/
 permissions, permission/group assignment, org info reads, the FLS matrix, the record access read,
 picklist value management, dependency analysis, the User Comparison tab's Permission Set/Group/
-Public Group/Queue reads, and the Translation Finder search. Each has a narrow, single-purpose Apex
+Public Group/Queue reads, the Permission Risk report, and the Translation Finder search. Each has a narrow, single-purpose Apex
 class behind it:
 
 - `InspectorNativeObjectPicker` - `getCreatableObjects` (Create Records, Field Creator) and
-  `getQueryableObjects` (Schema Explorer, Relationship Map, Data Export, Data Masking, FLS Matrix,
+  `getQueryableObjects` (Schema Explorer, Relationship Map, Data Export & Query, Data Masking, FLS Matrix,
   Picklist Manager, Impact Analysis). Read-only, cacheable - `Schema.getGlobalDescribe()` isn't
   reachable client-side.
 - `InspectorNativeSoqlRunner` - runs an arbitrary SOQL query via `Database.query(soql,
   AccessLevel.USER_MODE)`, the modern way to enforce the running user's own CRUD/FLS/sharing on a
-  dynamic query. Read-only - `Database.query` can only ever execute a SELECT. Used directly by Query
-  Records, and reused as-is by Data Masking's own read step (a plain `SELECT` it builds client-side).
+  dynamic query (and `Database.countQuery` for `SELECT COUNT()`), plus `describeFields`, a cacheable
+  describe of an object's readable fields for the editor's suggestions and the Query Builder.
+  Read-only - `Database.query` can only ever execute a SELECT. Used by Data Export & Query, and
+  reused as-is by Data Masking's own read step (a plain `SELECT` it builds client-side).
 - `InspectorNativeFieldCreator` - builds and POSTs a Tooling API `CustomField` payload per
   requested field.
 - `InspectorNativeFieldPermissions` / `InspectorNativeFlsMatrix` - grant/revoke field-level and
@@ -362,6 +414,10 @@ class behind it:
   Groups, Public Group membership, and Queue membership (`PermissionSetAssignment`/`GroupMember`,
   plain SOQL) for the User Comparison tab. Read-only, `with sharing`, no DML anywhere - same
   low-risk tier as `InspectorNativeOrgInfo`/`InspectorNativeRecordAccess`.
+- `InspectorNativePermissionRisk` - `getRiskReport` for the Permission Risk tab: PermissionSet and
+  PermissionSetAssignment in user mode, with the permission fields checked against the org's
+  describe first (they vary by edition and API version). Read-only, no DML, no callout. Needs
+  View Setup and Configuration to read permission sets and assignments.
 - `InspectorNativeTranslationSearch` - `search` for the Translation Finder tab. Custom Label matches
   come from the Tooling API's `ExternalString` object over the same HTTP callout shape as
   `InspectorNativeDependencyAnalysis`; Object/Field/Picklist Value matches come from a live
@@ -374,8 +430,8 @@ Four classes here genuinely need the Tooling API callout (`InspectorNativeFieldC
 `InspectorNativeTranslationSearch`) - all reuse the same `InspectorNativeSessionId` Visualforce
 session bridge and own-domain endpoint, no Remote Site Setting needed for any of them.
 `InspectorNativeObjectPicker`, `InspectorNativeSoqlRunner`, `InspectorNativeOrgInfo`,
-`InspectorNativeRecordAccess`, and `InspectorNativeUserComparison` are read-only, low-risk
-exceptions to the app's GraphQL-first convention.
+`InspectorNativeRecordAccess`, `InspectorNativeUserComparison` and `InspectorNativePermissionRisk`
+are read-only, low-risk exceptions to the app's GraphQL-first convention.
 `InspectorNativeDependencyAnalysis`/`InspectorNativeTranslationSearch` are also read-only (no DML),
 but not the same zero-callout risk tier as those five - they make a real HTTP callout, even though
 neither ever writes anything. `InspectorNativeFieldCreator`,
@@ -409,7 +465,7 @@ to hide.
    its tab, its Apex classes, and the internal Visualforce page - **not** object or field
    permissions for any specific object. This app only ever works against whatever objects/fields the
    assigned user can already create/query/update through their profile or other permission sets.
-   - Query Records hands out general-purpose SOQL query access - assign this permission set the
+   - Data Export & Query hands out general-purpose SOQL query access - assign this permission set the
      same way you'd think about giving someone Data Loader or Workbench access, not as casually as a
      single-purpose UI feature. Data Masking's own read step reuses that same access (it builds a
      plain `SELECT` against whatever object/fields you pick), and its write step needs nothing beyond
@@ -426,9 +482,11 @@ to hide.
      tab for the half they do have rights to.
    - FLS Matrix additionally needs **"Customize Application"** to save changes - the same rule Field
      Creator/Picklist Manager need, since field-level security is a schema-adjacent setting.
-   - Limits and Licenses, Schema Explorer, Relationship Map, Data Export, Org Chart, Record Access
-     Inspector, User Comparison, Impact Analysis, and Translation Finder need nothing beyond the base
-     permission set - all nine are read-only. Impact Analysis and Translation Finder both make a
+   - Permission Risk needs **"View Setup and Configuration"** to read permission sets and their
+     assignments.
+   - Limits and Licenses, Schema Explorer, Relationship Map, Org Chart, Record Access Inspector,
+     User Comparison, Impact Analysis, and Translation Finder need nothing beyond the base
+     permission set - all eight are read-only. Impact Analysis and Translation Finder both make a
      Tooling API callout like Field Creator/Picklist Manager do, but since neither ever writes
      anything, the "Customize Application" rule above doesn't apply to either.
 3. App Launcher → search "Salesforce Inspector Native".
@@ -440,7 +498,6 @@ to hide.
 | `inspectorNativeApp` | Shell, exposed as the app's Custom Tab (`lightning__Tab`) - vertical nav on the left, active tab's content on the right, About/Tab Settings admin pages. Owns tab-visibility/selected-tab state (reads `Salesforce_Inspector_Native_Tab__mdt` via GraphQL). |
 | `Salesforce_Inspector_Native_Tab__mdt` (Custom Metadata Type) | One record per tab, `Is_Enabled__c` checkbox - controls what `inspectorNativeApp` shows. |
 | `inspectorNativeCreateRecords` | Create Records tab content: object combobox, layout combobox, and `inspectorNativeRecordEntry` rendered inline once both are chosen. |
-| `inspectorNativeQueryRecords` | Query Records tab content: the SOQL textarea, calling `InspectorNativeSoqlRunner`, rendering `inspectorNativeRecordEntry` in `queryMode`. |
 | `inspectorNativeFieldCreator` | Field Creator tab content: object picker, field table (add/remove/clone rows), client-side validation, calling `InspectorNativeFieldCreator` then `InspectorNativeFieldPermissions.grantFieldPermissions` for any created field with permissions configured. |
 | `inspectorNativeFieldOptions` | "Set Field Options" modal for one Field Creator row. |
 | `inspectorNativeFieldPermissions` | "Set Field Permissions" modal for one Field Creator row - lists permission sets via `InspectorNativeFieldPermissions.getAssignablePermissionSets`. |
@@ -448,19 +505,21 @@ to hide.
 | `inspectorNativeLimitsAndLicenses` | Limits and Licenses tab shell, nesting the two sub-tabs below. |
 | `inspectorNativeLimits` | Limits sub-tab: org limits as gauges via `InspectorNativeOrgInfo.getOrgLimits`. |
 | `inspectorNativeLicenses` | Licenses sub-tab: License usage as bars via `InspectorNativeOrgInfo.getLicenseUsage`. |
-| `inspectorNativeRecordEntry` | The grid/CSV/matching/save engine - a plain inline `LightningElement`. Also owns `queryMode` (Query Records' edit-existing-records path). |
+| `inspectorNativeRecordEntry` | The grid/CSV/matching/save engine - a plain inline `LightningElement`. Also owns `queryMode` (Data Export & Query's edit-existing-records path). |
 | `inspectorNativeSchemaExplorer` | Schema Explorer tab content: object picker + searchable field table, via `inspectorNativeSchemaExplorerUtils`. |
 | `inspectorNativeSchemaExplorerUtils` | Pure functions: building/searching the field row list from a `getObjectInfo` response. |
 | `inspectorNativeRelationshipMap` | Relationship Map tab content: object picker + the three-column parent/child layout, via `inspectorNativeRelationshipMapUtils`. |
 | `inspectorNativeRelationshipMapUtils` | Pure functions: building the parent/child lists and capping how many of each render. |
-| `inspectorNativeDataExport` | Data Export tab content: object/field picker, the paginated export loop (via `inspectorNativeQueryBridge`), and the CSV download. |
-| `inspectorNativeDataExportUtils` | Pure functions: the field picker's option list, the paginated GraphQL export query, extracting one page's rows. |
+| `inspectorNativeDataExport` | Data Export & Query tab content: the SOQL editor with suggestions and history, the Query Builder, results (record grid, aggregate table or count), and the paged "export all rows" CSV download. |
+| `inspectorNativeSoqlUtils` | Pure functions: SOQL clause parser, autocomplete context/suggestions/insertion, the Query Builder's SOQL generator, display-limit and keyset-page rewriting, result column order, query history. |
 | `inspectorNativeFlsMatrix` | FLS Matrix tab content: object picker + the field x permission-set grid + the object-level-access header row, via `inspectorNativeFlsMatrixUtils`. |
 | `inspectorNativeFlsMatrixUtils` | Pure functions: merging server state with in-progress unsaved edits, the Edit-implies-Read field checkbox toggle logic, and the object-level-access checkbox toggle/dependency-cascade logic. |
 | `inspectorNativeOrgChart` | Org Chart tab content: search box, Reports To/centered-user/Direct Reports layout, via `inspectorNativeOrgChartUtils`. |
 | `inspectorNativeOrgChartUtils` | Pure functions: building the user/manager/direct-reports/search GraphQL queries and extracting rows from their responses. |
 | `inspectorNativeRecordAccess` | Record Access Inspector tab content: user search (reusing `InspectorNativePermissionAssignment.searchUsers`), record Id input, and the results, via `InspectorNativeRecordAccess`. |
 | `inspectorNativeUserComparison` | User Comparison tab content: two user pickers (reusing `InspectorNativePermissionAssignment.searchUsers`) + the Show All/Different Only toggle + one table per category, via `inspectorNativeUserComparisonUtils` and `InspectorNativeUserComparison` (Apex). |
+| `inspectorNativePermissionRisk` | Permission Risk tab content: thresholds, filters, summary tiles, sortable table, permission list and CSV export, via `inspectorNativePermissionRiskUtils` and `InspectorNativePermissionRisk` (Apex). |
+| `inspectorNativePermissionRiskUtils` | Pure functions: the red/amber/green rating with its reasons, joining rows with permission definitions, summary counts, filtering, sorting, CSV. |
 | `inspectorNativeUserComparisonUtils` | Pure functions: building each user's GraphQL comparison query, flattening its response, building field-diff and set-diff rows, and filtering to differences only. |
 | `inspectorNativeDataMasking` | Data Masking tab content: object/field picker + optional filter builder + preview-then-apply flow, via `inspectorNativeDataMaskingUtils`. Calls `InspectorNativeSoqlRunner` (read) and `inspectorNativeRecordEntryUtils`'s mutation builders (write) directly - no Apex class of its own. |
 | `inspectorNativeDataMaskingUtils` | Pure functions: eligible-field filtering, the masking read query, the fake-value generators, and building the preview/mutation row shapes `inspectorNativeRecordEntryUtils`'s mutation builders expect. |
@@ -472,7 +531,8 @@ to hide.
 | `inspectorNativeTranslationSearchUtils` | Pure functions: grouping search results by item type and building each result's View in Setup link. |
 | `InspectorNativeRecordAccess` (Apex) | Read-only `UserRecordAccess` lookup for a given user + record Id. |
 | `InspectorNativeObjectPicker` (Apex) | Read-only, cacheable object lists (`getCreatableObjects`, `getQueryableObjects`). |
-| `InspectorNativeSoqlRunner` (Apex) | Read-only SOQL execution for Query Records. |
+| `InspectorNativeSoqlRunner` (Apex) | Read-only SOQL execution (records, aggregates, `COUNT()`) and field describes for Data Export & Query; also Data Masking's read step. |
+| `InspectorNativePermissionRisk` (Apex) | Who holds which dangerous system permission, through what, since when (`getRiskReport`) - for the Permission Risk tab. Read-only, no DML. |
 | `InspectorNativeFieldCreator` (Apex) | Builds and POSTs a Tooling API `CustomField` payload per requested field. |
 | `InspectorNativeFieldSpec` (Apex) | One field to create - what `deployCustomFields`'s `fieldSpecsJson` parameter deserializes into. |
 | `InspectorNativeSessionId` (Visualforce page) | Internal session-ID bridge for Field Creator's Tooling API callout - renders `{!$Api.Session_ID}`, read back via `PageReference.getContent()`. Never navigated to directly. |

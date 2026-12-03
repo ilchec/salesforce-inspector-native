@@ -136,7 +136,8 @@ export function generateMaskedValue(field, index) {
 /**
  * Builds one preview row per queried record: its Id, and one { apiName, label, original, masked }
  * cell per selected field - side by side, so a reviewer can see exactly what's about to change
- * before Apply is ever clicked.
+ * before Apply is ever clicked. A blank original stays blank (masked: null): masking scrubs real
+ * values, it shouldn't invent data in fields that were empty.
  */
 export function buildPreviewRows(records, fields) {
   return records.map((record, index) => ({
@@ -145,7 +146,7 @@ export function buildPreviewRows(records, fields) {
       apiName: field.apiName,
       label: field.label,
       original: record[field.apiName],
-      masked: generateMaskedValue(field, index + 1)
+      masked: isBlank(record[field.apiName]) ? null : generateMaskedValue(field, index + 1)
     }))
   }));
 }
@@ -170,4 +171,8 @@ export function buildMaskingRows(previewRows) {
  */
 export function buildMatchedIdMap(previewRows) {
   return new Map(previewRows.map((row) => [row.id, row.id]));
+}
+
+function isBlank(value) {
+  return value === null || value === undefined || String(value).trim() === '';
 }

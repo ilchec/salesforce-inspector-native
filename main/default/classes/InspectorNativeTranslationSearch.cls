@@ -65,6 +65,11 @@ public with sharing class InspectorNativeTranslationSearch {
         '__History', '__Share', '__Feed', '__Tag', '__ChangeEvent', '__e', '__mdt', '__x', '__b'
     };
 
+    // The standard-object equivalents (AccountHistory, OpportunityFieldHistory, AccountShare,
+    // AccountFeed, ...). Their picklists list field names and sharing row causes, not UI text
+    // anyone translates, and they otherwise fill the 100-result cap for common words like "Account".
+    private static final Set<String> SYSTEM_OBJECT_SUFFIXES = new Set<String>{ 'History', 'Share', 'Feed', 'ChangeEvent' };
+
     public class SearchResult {
         @AuraEnabled
         public String itemType; // 'Custom Label' | 'Object' | 'Field' | 'Picklist Value'
@@ -194,7 +199,7 @@ public with sharing class InspectorNativeTranslationSearch {
         }
 
         Schema.DisplayType fieldType = fieldDescribe.getType();
-        if (fieldType == Schema.DisplayType.PICKLIST || fieldType == Schema.DisplayType.MULTIPICKLIST) {
+        if ((fieldType == Schema.DisplayType.PICKLIST || fieldType == Schema.DisplayType.MULTIPICKLIST) && !isApiNamePicklist(fieldDescribe.getName())) {
             for (Schema.PicklistEntry entry : fieldDescribe.getPicklistValues()) {
                 if (results.size() >= MAX_RESULTS || shouldStopScanning()) {
                     return;
@@ -233,9 +238,22 @@ public with sharing class InspectorNativeTranslationSearch {
         return (System.now().getTime() - scanStartTimeMillis) > TIME_BUDGET_MILLIS;
     }
 
+    // Standard picklists like ObjectPermissions.SobjectType or FieldPermissions.Field list every
+    // object/field API name in the org - not translatable UI text, and they swamp the results.
+    @TestVisible
+    private static Boolean isApiNamePicklist(String fieldApiName) {
+        return fieldApiName == 'SobjectType' || fieldApiName == 'Field';
+    }
+
+    @TestVisible
     private static Boolean hasExcludedSuffix(String apiName) {
         for (String suffix : EXCLUDED_SUFFIXES) {
             if (apiName.endsWithIgnoreCase(suffix)) {
+                return true;
+            }
+        }
+        for (String suffix : SYSTEM_OBJECT_SUFFIXES) {
+            if (apiName.endsWith(suffix)) {
                 return true;
             }
         }

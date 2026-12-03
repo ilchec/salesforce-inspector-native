@@ -1,7 +1,6 @@
 <template>
   <h2 class="slds-text-heading_medium slds-m-bottom_medium">{modalLabel}</h2>
   <div class="entry-body">
-    <div class="version-tag">{componentVersion}</div>
     <lightning-spinner lwc:if={isLoading} alternative-text="Loading form" size="medium"></lightning-spinner>
     <template lwc:else>
       <div

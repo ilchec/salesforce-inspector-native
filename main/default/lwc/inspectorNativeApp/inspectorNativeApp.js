@@ -8,7 +8,7 @@ const ABOUT_NAV_NAME = 'about';
 // Bump this by hand alongside any deploy-worthy change - the whole point is a glance at the nav
 // column confirming which build is actually running in the org, especially useful mid-debugging
 // when it's not otherwise obvious whether the latest fix actually made it into a deploy.
-const APP_VERSION = '0.8.1';
+const APP_VERSION = '0.9.0';
 
 // One entry per toggleable tab - `developerName` matches a Salesforce_Inspector_Native_Tab__mdt
 // record's DeveloperName, `name` is this component's own internal nav/content-switch key,
@@ -16,7 +16,7 @@ const APP_VERSION = '0.8.1';
 // a purely client-side, hardcoded grouping, not admin-configurable like Is_Enabled__c is, since the
 // ask here was "organize the nav logically", not "let admins reorganize it themselves".
 //
-// Schema Explorer, Relationship Map, Data Export, and Org Chart are pure UI API/GraphQL, no new
+// Schema Explorer, Relationship Map, and Org Chart are pure UI API/GraphQL, no new
 // Apex; FLS Matrix adds one narrow, callout-free Apex exception (InspectorNativeFlsMatrix) in the
 // same low-risk category as InspectorNativeFieldPermissions - see docs/ARCHITECTURE.md.
 const CATEGORY_DATA = 'Data';
@@ -27,8 +27,7 @@ const CATEGORY_ORDER = [CATEGORY_DATA, CATEGORY_SCHEMA, CATEGORY_USERS_SECURITY,
 
 const TABS = [
   { name: 'createRecords', label: 'Create Records', developerName: 'Create_Records', category: CATEGORY_DATA },
-  { name: 'queryRecords', label: 'Query Records', developerName: 'Query_Records', category: CATEGORY_DATA },
-  { name: 'dataExport', label: 'Data Export', developerName: 'Data_Export', category: CATEGORY_DATA },
+  { name: 'dataExport', label: 'Data Export & Query', developerName: 'Data_Export', category: CATEGORY_DATA },
   { name: 'dataMasking', label: 'Data Masking', developerName: 'Data_Masking', category: CATEGORY_DATA },
   { name: 'schemaExplorer', label: 'Schema Explorer', developerName: 'Schema_Explorer', category: CATEGORY_SCHEMA },
   { name: 'relationshipMap', label: 'Relationship Map', developerName: 'Relationship_Map', category: CATEGORY_SCHEMA },
@@ -41,6 +40,7 @@ const TABS = [
   { name: 'orgChart', label: 'Org Chart', developerName: 'Org_Chart', category: CATEGORY_USERS_SECURITY },
   { name: 'recordAccess', label: 'Record Access Inspector', developerName: 'Record_Access', category: CATEGORY_USERS_SECURITY },
   { name: 'userComparison', label: 'User Comparison', developerName: 'User_Comparison', category: CATEGORY_USERS_SECURITY },
+  { name: 'permissionRisk', label: 'Permission Risk', developerName: 'Permission_Risk', category: CATEGORY_USERS_SECURITY },
   { name: 'limitsLicenses', label: 'Limits and Licenses', developerName: 'Limits_And_Licenses', category: CATEGORY_ORG_INFO }
 ];
 
@@ -150,10 +150,6 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
     return this.selectedTab === 'createRecords';
   }
 
-  get isQueryRecordsActive() {
-    return this.selectedTab === 'queryRecords';
-  }
-
   get isFieldCreatorActive() {
     return this.selectedTab === 'fieldCreator';
   }
@@ -192,6 +188,10 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
 
   get isUserComparisonActive() {
     return this.selectedTab === 'userComparison';
+  }
+
+  get isPermissionRiskActive() {
+    return this.selectedTab === 'permissionRisk';
   }
 
   get isDataMaskingActive() {

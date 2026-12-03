@@ -19,6 +19,23 @@ describe('InspectorNativeQueryBridge', () => {
     await expect(promise).rejects.toThrow('Boom');
   });
 
+  it('rejects when errors come back alongside partial data', async () => {
+    // A GraphQL validation error (e.g. one field the schema doesn't know) comes back as
+    // { data: {}, errors: [...] } - resolving on the empty data would silently return no rows.
+    const bridge = new InspectorNativeQueryBridge();
+    const promise = bridge.beginRequest();
+    const errors = [{ message: 'Validation error (FieldUndefined@[uiapi/query/Account/edges/node/CloneSourceId])' }];
+    bridge.handleResult({ data: {}, errors });
+    await expect(promise).rejects.toMatchObject({ graphqlErrors: errors });
+  });
+
+  it('resolves when errors is an empty array', async () => {
+    const bridge = new InspectorNativeQueryBridge();
+    const promise = bridge.beginRequest();
+    bridge.handleResult({ data: { foo: 1 }, errors: [] });
+    await expect(promise).resolves.toEqual({ foo: 1 });
+  });
+
   it('rejects with a generic message when errors has no message', async () => {
     const bridge = new InspectorNativeQueryBridge();
     const promise = bridge.beginRequest();

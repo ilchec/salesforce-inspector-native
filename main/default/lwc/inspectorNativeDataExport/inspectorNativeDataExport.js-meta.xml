@@ -2,5 +2,5 @@
 <LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>67.0</apiVersion>
     <isExposed>false</isExposed>
-    <description>Data Export tab content: object + field picker, streaming a full CSV export past Query Records' 200-row cap via cursor-paginated GraphQL.</description>
+    <description>Data Export &amp; Query tab: SOQL editor with autocomplete and a point-and-click Query Builder; results in the editable grid or an aggregate table; CSV export of all rows.</description>
 </LightningComponentBundle>

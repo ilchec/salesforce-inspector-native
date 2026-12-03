@@ -122,6 +122,26 @@ describe('resolveRecordTypeSelection', () => {
 });
 
 describe('buildRequiredFieldsColumnGroups', () => {
+  it('includes Account Name in a Person Accounts org, where the platform marks every name field optional', () => {
+    const objectInfo = {
+      nameFields: ['FirstName', 'LastName', 'Name'],
+      fields: {
+        Name: { label: 'Account Name', dataType: 'String', required: false, createable: true, compound: true, compoundFieldName: 'Name' },
+        FirstName: { label: 'First Name', dataType: 'String', required: false, createable: true, compoundFieldName: 'Name' },
+        LastName: { label: 'Last Name', dataType: 'String', required: false, createable: true, compoundFieldName: 'Name' },
+        OwnerId: { label: 'Owner ID', dataType: 'String', required: true, createable: true }
+      }
+    };
+    const apiNames = flattenColumnGroups(buildRequiredFieldsColumnGroups(objectInfo, {})).map((c) => c.apiName);
+    expect(apiNames.sort()).toEqual(['Name', 'OwnerId']);
+  });
+
+  it('does not add Name when another name field is already required', () => {
+    const objectInfo = { ...buildFakeObjectInfo(), nameFields: ['FirstName', 'LastName', 'Name'] };
+    const apiNames = flattenColumnGroups(buildRequiredFieldsColumnGroups(objectInfo, {})).map((c) => c.apiName);
+    expect(apiNames).not.toContain('Name');
+  });
+
   it('includes only required fields, plus siblings of any required compound field', () => {
     const groups = buildRequiredFieldsColumnGroups(buildFakeObjectInfo(), {});
     const apiNames = flattenColumnGroups(groups).map((c) => c.apiName);

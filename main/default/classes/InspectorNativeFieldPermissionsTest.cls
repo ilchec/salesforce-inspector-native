@@ -28,7 +28,7 @@ private class InspectorNativeFieldPermissionsTest {
         InspectorNativeFieldPermissions.grantFieldPermissions(
             'Opportunity',
             'Description',
-            new List<InspectorNativeFieldPermissionGrant>{ grant }
+            JSON.serialize(new List<InspectorNativeFieldPermissionGrant>{ grant })
         );
         Test.stopTest();
 
@@ -55,7 +55,7 @@ private class InspectorNativeFieldPermissionsTest {
         InspectorNativeFieldPermissions.grantFieldPermissions(
             'Opportunity',
             'NextStep',
-            new List<InspectorNativeFieldPermissionGrant>{ grant }
+            JSON.serialize(new List<InspectorNativeFieldPermissionGrant>{ grant })
         );
         Test.stopTest();
 
@@ -82,7 +82,7 @@ private class InspectorNativeFieldPermissionsTest {
         InspectorNativeFieldPermissions.grantFieldPermissions(
             'Opportunity',
             'LeadSource',
-            new List<InspectorNativeFieldPermissionGrant>{ grant }
+            JSON.serialize(new List<InspectorNativeFieldPermissionGrant>{ grant })
         );
         Test.stopTest();
 
@@ -92,5 +92,16 @@ private class InspectorNativeFieldPermissionsTest {
             WHERE ParentId = :permissionSet.Id AND SobjectType = 'Opportunity' AND Field = 'Opportunity.LeadSource'
         ];
         System.assertEquals(0, created.size(), 'Nothing should be created when neither box is checked');
+    }
+
+    @IsTest
+    static void rejectsAGrantWithoutAPermissionSetIdInsteadOfSilentlyDoingNothing() {
+        Boolean threw = false;
+        try {
+            InspectorNativeFieldPermissions.grantFieldPermissions('Opportunity', 'Description', '[{"readAccess":true}]');
+        } catch (AuraHandledException e) {
+            threw = true;
+        }
+        System.assert(threw, 'A grant with no permission set Id must fail loudly');
     }
 }

@@ -21,7 +21,7 @@ const FIELD_TYPE_OPTIONS = [
   { label: 'Picklist', value: 'Picklist' }
 ];
 
-const LENGTH_TYPES = new Set(['Text', 'LongTextArea', 'Email', 'Url']);
+const LENGTH_TYPES = new Set(['Text', 'LongTextArea']); // Email/URL lengths are fixed by Salesforce
 const PRECISION_SCALE_TYPES = new Set(['Number', 'Currency', 'Percent']);
 const UNIQUE_EXTERNAL_ID_TYPES = new Set(['Text', 'Number', 'Email']);
 
@@ -358,7 +358,9 @@ export default class InspectorNativeFieldCreator extends LightningElement {
           await grantFieldPermissions({
             objectApiName: this._selectedObjectApiName,
             fieldApiName: result.apiName,
-            grants: row.permissionGrants
+            // A JSON string, not a typed list: a List<InspectorNativeFieldPermissionGrant>
+            // parameter arrived with every property null, so nothing was ever granted.
+            grantsJson: JSON.stringify(row.permissionGrants)
           });
           updatedResults.push(result);
         } catch (error) {

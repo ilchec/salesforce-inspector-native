@@ -81,12 +81,10 @@ describe('buildAutoMapping', () => {
     expect(mapping).toEqual({ Name: 'Name', Email: 'Email', Phone: null });
   });
 
-  it('does not let a second column with the same apiName reuse an already-matched header', () => {
+  it('keeps the first match when two columns share an apiName', () => {
     const dupColumns = [{ apiName: 'Name' }, { apiName: 'Name' }];
     const mapping = buildAutoMapping(['Name'], dupColumns);
-    // The second column's lookup is blocked by usedHeaders and falls back to null,
-    // which is what ends up on the shared "Name" key (it's written after the first column's match).
-    expect(mapping).toEqual({ Name: null });
+    expect(mapping).toEqual({ Name: 'Name' });
   });
 });
 
@@ -176,9 +174,9 @@ describe('buildCsvTemplate', () => {
 });
 
 describe('buildResultsCsv', () => {
-  it('builds a header row of column apiNames plus Status, Name, and Detail', () => {
+  it('builds a header row of column apiNames plus Status, Record Name, and Detail', () => {
     const csv = buildResultsCsv([{ apiName: 'Name' }], []);
-    expect(csv.split('\r\n')[0]).toBe('Name;Status;Name;Detail');
+    expect(csv.split('\r\n')[0]).toBe('Name;Status;Record Name;Detail');
   });
 
   it('builds one data row per result, with values/status/name/detail', () => {
@@ -223,5 +221,42 @@ describe('buildRowsCsv', () => {
   it('escapes values that contain the delimiter and renders a missing value as an empty cell', () => {
     const csv = buildRowsCsv([{ apiName: 'Name' }, { apiName: 'Email' }], [{ values: { Name: 'Acme;Inc' } }]);
     expect(csv.trim().split('\r\n')[1]).toBe('"Acme;Inc";');
+  });
+});
+
+describe('parseCsv delimiter detection', () => {
+  it('reads a comma-separated file when no delimiter is given', () => {
+    const { headers, rows } = parseCsv('Name,Phone\n"Acme, Inc.",555\n');
+    expect(headers).toEqual(['Name', 'Phone']);
+    expect(rows).toEqual([['Acme, Inc.', '555']]);
+  });
+
+  it('still reads semicolon-separated files, even with commas in values', () => {
+    const { headers, rows } = parseCsv('Name;Street\nAcme;Main St, 5\n');
+    expect(headers).toEqual(['Name', 'Street']);
+    expect(rows).toEqual([['Acme', 'Main St, 5']]);
+  });
+
+  it('reads a tab-separated file', () => {
+    expect(parseCsv('Name\tPhone\nAcme\t555').headers).toEqual(['Name', 'Phone']);
+  });
+
+  it('ignores delimiters inside quoted headers when detecting', () => {
+    expect(parseCsv('"A,B";C\n1;2').headers).toEqual(['A,B', 'C']);
+  });
+});
+
+describe('buildAutoMapping by label', () => {
+  const columns = [
+    { apiName: 'Name', label: 'Account Name' },
+    { apiName: 'Phone', label: 'Phone' }
+  ];
+
+  it('maps a header that matches a field label, case-insensitively', () => {
+    expect(buildAutoMapping(['account name', 'PHONE'], columns)).toEqual({ Name: 'account name', Phone: 'PHONE' });
+  });
+
+  it('prefers an exact API name match over a label match', () => {
+    expect(buildAutoMapping(['Account Name', 'Name'], columns).Name).toBe('Name');
   });
 });

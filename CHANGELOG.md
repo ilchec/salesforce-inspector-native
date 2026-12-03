@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.9.0 - 2026-12-03
+
+- **New: Permission Risk** (Users & Security). Lists every active user holding one of 34 dangerous
+  system permissions (Modify All Data, Author Apex, Manage Users, View All Data, Export Reports...),
+  how they got it (profile, permission set or permission set group) and for how long. Each grant is
+  rated red, amber or green: red when a non-admin has held a critical or high permission longer than
+  the threshold with no expiry date. Thresholds ("too long", "dormant") are adjustable. Includes
+  filters, sorting and a CSV export. Salesforce's own system users are hidden by default. Needs View
+  Setup and Configuration.
+- **Data Export & Query** replaces the Query Records and Data Export tabs, with two inner tabs:
+  - **SOQL Query**: an editor with suggestions as you type, like Salesforce Inspector. It suggests
+    objects, fields and relationships, functions and keywords, and picklist values, date literals and
+    booleans after an operator. Recent queries are kept. Ctrl/⌘+Enter runs the query.
+  - **Query Builder**: point and click. Pick an object and fields, give each field a function (COUNT,
+    COUNT_DISTINCT, SUM, AVG, MIN, MAX) or Group by, and add filters, a sort and a limit. A live SOQL
+    preview can be run or opened in the editor.
+  - Aggregate and `COUNT()` queries now work. **Export all rows** downloads every matching record
+    (up to 50,000), paging by Id.
+- **Fixed:** the query results grid showed "Select an Option" instead of the value in picklist
+  columns.
+- **Fixed:** Field Creator didn't apply field permissions chosen in its Permissions dialog, so new
+  fields stayed invisible. It also offered a Length setting for Email, Phone and URL fields, which
+  Salesforce rejects.
+- **Fixed:** Field Creator picklists are created with their values (restricted value set).
+- **Fixed:** Create Records' Required Only layout left out Account Name in Person Accounts orgs.
+- **Fixed:** CSV import detects comma, semicolon or tab separators and maps headers by field label
+  as well as API name. The results CSV now has a "Record Name" column.
+- **Fixed:** Data Masking no longer fills fields that were blank.
+- **Fixed:** Translation Finder skips History, Share, Feed and Change Event objects, and picklists
+  whose values are object or field API names.
+- **Fixed:** Impact Analysis offers "Whole object" only for custom objects, the only ones the
+  Dependency API supports.
+- **Fixed:** GraphQL errors returned alongside data are now reported instead of being ignored.
+
 ## 0.8.1 - 2026-10-30
 
 - **FLS Matrix:** saving Account access in an org with Person Accounts no longer fails with "Read
