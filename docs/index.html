@@ -210,7 +210,7 @@ sf project deploy start --target-org myorg</code></pre>
         <button class="watch" data-setup-chapter="admin">▶ Watch</button>
         <p>Only needed for people who should change schema or access. Assign the bundled <em>Salesforce Inspector Native Admin</em> permission set as well:</p>
         <pre><code>sf org assign permset --name Salesforce_Inspector_Native_Admin --target-org myorg</code></pre>
-        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration, with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
+        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration (plus Manage Translation, which Salesforce requires with Customize Application), with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
       </li>
       <li>
         <h3>Choose which tools appear (optional)</h3>

@@ -24,6 +24,8 @@
   the error "Website — null". URL fields now accept any text, as Salesforce does.
 - Data Export & Query shows up to 10,000 rows (was 200), 100 per page. Data Masking handles up to
   10,000 records per run (was 200).
+- **Fixed:** deploying the Admin permission set failed in orgs where Customize Application requires
+  Manage Translation. The set now includes Manage Translation.
 - Code comments describe what the code does, without history.
 - Re-recorded the demo and setup videos against the current version. The setup video assigns the
   bundled Admin permission set instead of editing system permissions by hand.
