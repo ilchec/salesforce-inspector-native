@@ -2,13 +2,22 @@
 
 ## Unreleased
 
-- **New: dry run before every save in Create Records and Data Export & Query.** Before anything is
-  written, the existing records are read again and shown in one table, a record per row and a
-  column per field written: current values struck through next to the new ones. Rows that need
-  attention come first, with their issues listed and the problem cells in red: invalid imported
-  values, fields that would be cleared, renamed records, rows that match several records, empty
-  rows. Rows that look fine are collapsed below.
-  The dry run can still be downloaded as CSV. Deleting selected rows has its own dry run too.
+- **New: Create Records and Data Export & Query check every save in the grid itself.** After an
+  import (or when you click "Check N Rows") the existing records are read again and each row shows
+  what saving it would do: New, Update, No changes or Can't be saved. Problem cells are red, with an
+  i icon whose tooltip explains the problem: values that didn't import, picklist values that don't
+  exist, fields that would be cleared, renamed records, required fields missing on new records, rows
+  that match several records or update the same record. Changed fields show the current value
+  struck through under the new one. "Show only these rows" lists just the rows that need attention.
+  The button then reads "Save N Records" and writes exactly what was shown; editing a row asks for
+  a new check first. The check can be downloaded as CSV, and deleting selected rows has its own dry
+  run.
+- Create Records is simpler: after an import the grid shows only the imported fields (plus match
+  fields and fields with a problem). "Add Field" adds another one; "View All Fields" / "Hide Unused
+  Fields" switch between the two. The separate save-options screen is gone: "If a row fails" sits
+  next to the Save button. Required fields only block new records, not updates.
+- **Fixed:** changing the Layout in Create Records after picking one (for example while choosing
+  match fields) didn't load the new layout. It now switches and keeps the rows.
 - **New: dry runs in FLS Matrix, Permissions and Groups, and Field Creator.** Each now shows a
   review table before anything is written, with the same layout: changes that need attention first,
   in red, and the rest collapsed below.
@@ -57,6 +66,8 @@
 - Code comments describe what the code does, without history.
 - Re-recorded the demo and setup videos against the current version. The setup video assigns the
   bundled Admin permission set instead of editing system permissions by hand.
+- The demo video's Create Records, Field Creator, Permissions and Groups and FLS Matrix parts were
+  re-recorded to show the new checks and dry runs.
 
 ## 0.9.0 - 2026-12-03
 

@@ -249,13 +249,14 @@ sf project deploy start --target-org myorg</code></pre>
       <article class="tool" id="create-records">
         <header><h4>Create Records</h4><span class="tag rw">Writes</span></header>
         <button class="watch" data-chapter="createRecords">▶ Watch</button>
-        <p class="what">Create or upsert many records at once in a grid.</p>
+        <p class="what">Create or update many records at once in a grid, and see what each row will do before anything is saved.</p>
         <ol>
           <li>Pick an <strong>Object</strong>, then a <strong>Layout</strong>: Default Layout, a record type, All Fields or Required Only.</li>
           <li>Add rows: <strong>Paste from Excel</strong>, <strong>Import CSV</strong>, or <strong>Add Row</strong> and type.</li>
           <li>Check the column mapping. Matching headers map automatically. Map the rest with the dropdowns, or drag a column onto a field.</li>
           <li>To update existing records instead of creating duplicates, tick <strong>Match key</strong> (or use <strong>Match Fields</strong>) on a unique field.</li>
-          <li>Click <strong>Save</strong> and choose <em>Partial success</em> or <em>All or nothing</em>. The results link to every saved record.</li>
+          <li>The rows are checked against the org straight away. Each row says New, Update, No changes or Can't be saved. Problem cells are red, and their ⓘ icon says why; updates show the current value struck through. After an import only the imported fields are shown: <strong>Add Field</strong> adds one, <strong>View All Fields</strong> shows them all.</li>
+          <li>Fix what's red (editing asks for <strong>Check Rows</strong> again), choose what happens <em>If a row fails</em>, and click <strong>Save N Records</strong>. The results link to every saved record.</li>
         </ol>
         <p class="note"><strong>Download CSV Template</strong> gives you a file with the right headers for the chosen layout. CSV files can use semicolons, commas or tabs, and headers can be API names or field labels.</p>
       </article>
@@ -266,7 +267,7 @@ sf project deploy start --target-org myorg</code></pre>
         <ol>
           <li><strong>SOQL Query</strong> tab: type a query. Suggestions appear as you type, like Salesforce Inspector: objects after <code>FROM</code>, fields (and relationships such as <code>Owner.Name</code>), functions and keywords, and picklist values, date literals and booleans after an operator. <kbd>Tab</kbd> or <kbd>Enter</kbd> accepts, <kbd>Ctrl</kbd>+<kbd>Space</kbd> shows them, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> runs the query. Recent queries are kept in your browser.</li>
           <li><strong>Query Builder</strong> tab: pick an <strong>Object</strong> and tick fields. Give a field a function (COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX) or <strong>Group by</strong>, or tick <strong>Count records</strong>. Add filters, a sort and a limit. The SOQL preview updates as you go, and <strong>Edit as SOQL</strong> opens it in the editor.</li>
-          <li>Record results open read-only in a grid. Click <strong>Edit</strong> to change values, then <strong>Save</strong>. To delete, tick rows and click <strong>Delete Selected</strong>. Aggregate results show as a table, and <code>COUNT()</code> as a number.</li>
+          <li>Record results open read-only in a grid. Click <strong>Edit</strong> to change values, then <strong>Check Rows</strong> to see what would change, and <strong>Save</strong>. To delete, tick rows and click <strong>Delete Selected</strong>. Aggregate results show as a table, and <code>COUNT()</code> as a number.</li>
           <li><strong>Export all rows (CSV)</strong> downloads every matching record, past the 10,000 rows shown (100 per page), up to 50,000.</li>
         </ol>
         <p class="note">Parent fields such as <code>Account.Owner.Name</code> show as read-only columns. Child subqueries aren't shown. Export pages through the results by Id. A query sorted by another field is exported in one go instead.</p>
@@ -316,7 +317,8 @@ sf project deploy start --target-org myorg</code></pre>
           <li>Pick an <strong>Object</strong>. In each row, enter a Label (the API name fills in) and choose a Type.</li>
           <li><strong>Options</strong> shows only the settings for that type: length, precision, picklist values, help text, required, unique and so on.</li>
           <li><strong>Permissions</strong> sets Read/Edit per permission set. <strong>Apply to All Fields</strong> copies it to every row.</li>
-          <li>Use the copy icon to clone a row, or <strong>Add Row</strong> for more. Then click <strong>Deploy Fields</strong>.</li>
+          <li>Use the copy icon to clone a row, or <strong>Add Row</strong> for more. Then click <strong>Review Fields</strong>: names that already exist, and permission sets without access to the object, are flagged in red.</li>
+          <li>Click <strong>Create N Fields</strong> to deploy them.</li>
         </ol>
         <p class="note">Needs <em>Customize Application</em> and <em>Modify Metadata</em>. Lookup and Master-Detail aren't supported. A new field is visible to nobody, admins included, until field-level security is granted, so pick permission sets here or grant access later in FLS Matrix.</p>
       </article>
@@ -364,7 +366,8 @@ sf project deploy start --target-org myorg</code></pre>
         <ol>
           <li>Search and tick the permission sets, permission set groups or public groups to assign. The Type filter narrows the list.</li>
           <li>Click <strong>Next: Select Users</strong>, then search by name, username or email and tick the users.</li>
-          <li>Optionally set an <strong>Expiration Date</strong> (permission sets and groups only), then click <strong>Assign</strong>.</li>
+          <li>Optionally set an <strong>Expiration Date</strong> (permission sets and groups only), then click <strong>Review Changes</strong>. Existing assignments whose expiry would change are flagged, in red when access would end sooner or become permanent.</li>
+          <li>Click <strong>Apply N Changes</strong>.</li>
         </ol>
         <p class="note">You get one result row per user and item. Re-assigning updates the expiry date instead of failing, and adding someone already in a public group is reported as "Already a member".</p>
       </article>
@@ -375,7 +378,7 @@ sf project deploy start --target-org myorg</code></pre>
         <ol>
           <li>Pick an <strong>Object</strong>, then <strong>Select Permission Sets</strong> to choose which ones appear as columns.</li>
           <li>Tick or clear <strong>R</strong>/<strong>E</strong> per field. The top row sets object access (Read, Create, Edit, Delete, View All, Modify All).</li>
-          <li>Click <strong>Save Changes</strong>. Clearing a box removes that access.</li>
+          <li>Click <strong>Save Changes</strong> to see a review: removed access and broad grants such as View All are flagged in red. Then click <strong>Save N Changes</strong>. Clearing a box removes that access.</li>
         </ol>
         <p class="note">The same dependency rules as Setup apply. For example, Edit implies Read. Needs <em>Manage Profiles and Permission Sets</em> to save.</p>
       </article>
@@ -483,7 +486,7 @@ sf project deploy start --target-org myorg</code></pre>
 </footer>
 
 <script>
-const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0.0},{"id":"createRecords","title":"Create Records","start":29.16},{"id":"dataExport","title":"Data Export & Query","start":74.96},{"id":"dataMasking","title":"Data Masking","start":152.71},{"id":"schemaExplorer","title":"Schema Explorer","start":186.69},{"id":"relationshipMap","title":"Relationship Map","start":207.54},{"id":"fieldCreator","title":"Field Creator","start":229.3},{"id":"picklistManager","title":"Picklist Manager","start":272.67},{"id":"impactAnalysis","title":"Impact Analysis","start":302.92},{"id":"translationFinder","title":"Translation Finder","start":323.73},{"id":"permissionsGroups","title":"Permissions and Groups","start":349.28},{"id":"flsMatrix","title":"FLS Matrix","start":376.82},{"id":"orgChart","title":"Org Chart","start":404.53},{"id":"recordAccess","title":"Record Access Inspector","start":425.09},{"id":"userComparison","title":"User Comparison","start":445.32},{"id":"permissionRisk","title":"Permission Risk","start":472.97},{"id":"limitsLicenses","title":"Limits and Licenses","start":507.62},{"id":"tabSettings","title":"Tab Settings","start":524.63}];
+const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0.0},{"id":"createRecords","title":"Create Records","start":29.04},{"id":"dataExport","title":"Data Export & Query","start":80.55},{"id":"dataMasking","title":"Data Masking","start":158.3},{"id":"schemaExplorer","title":"Schema Explorer","start":192.28},{"id":"relationshipMap","title":"Relationship Map","start":213.12},{"id":"fieldCreator","title":"Field Creator","start":234.86},{"id":"picklistManager","title":"Picklist Manager","start":278.08},{"id":"impactAnalysis","title":"Impact Analysis","start":308.25},{"id":"translationFinder","title":"Translation Finder","start":329.06},{"id":"permissionsGroups","title":"Permissions and Groups","start":354.54},{"id":"flsMatrix","title":"FLS Matrix","start":393.97},{"id":"orgChart","title":"Org Chart","start":424.55},{"id":"recordAccess","title":"Record Access Inspector","start":444.99},{"id":"userComparison","title":"User Comparison","start":465.22},{"id":"permissionRisk","title":"Permission Risk","start":492.88},{"id":"limitsLicenses","title":"Limits and Licenses","start":527.52},{"id":"tabSettings","title":"Tab Settings","start":544.53}];
 const video = document.getElementById('video');
 const list = document.getElementById('chapterList');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

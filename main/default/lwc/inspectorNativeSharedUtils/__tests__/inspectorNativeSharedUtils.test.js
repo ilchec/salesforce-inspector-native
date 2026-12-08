@@ -74,3 +74,19 @@ describe('buildRelationshipFieldModel', () => {
     expect(model.apiRequired).toBe(false);
   });
 });
+
+describe('apiRequired for Name', () => {
+  it('counts a createable Name as required when no name field is (Person Accounts)', () => {
+    const objectInfo = {
+      nameFields: ['Name', 'FirstName', 'LastName'],
+      fields: {
+        Name: { apiName: 'Name', label: 'Account Name', dataType: 'String', required: false, createable: true, updateable: true },
+        FirstName: { apiName: 'FirstName', label: 'First Name', dataType: 'String', required: false, createable: true, updateable: true },
+        Phone: { apiName: 'Phone', label: 'Phone', dataType: 'Phone', required: false, createable: true, updateable: true }
+      }
+    };
+    expect(buildFieldModelForEdit('Name', objectInfo, {}, null).apiRequired).toBe(true);
+    expect(buildFieldModelForEdit('FirstName', objectInfo, {}, null).apiRequired).toBe(false);
+    expect(buildFieldModelForEdit('Phone', objectInfo, {}, null).apiRequired).toBe(false);
+  });
+});

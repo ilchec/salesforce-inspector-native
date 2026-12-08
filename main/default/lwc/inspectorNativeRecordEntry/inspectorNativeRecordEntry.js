@@ -9,6 +9,7 @@ import {
   parseCsv
 } from 'c/inspectorNativeCsvUtils';
 import {
+  applyRequiredFieldCheck,
   buildAllFieldsColumnGroups,
   buildBulkDeleteMutation,
   buildChangePlan,
@@ -16,7 +17,7 @@ import {
   buildCurrentValuesQuery,
   buildDryRunCsv,
   buildDryRunReview,
-  buildDryRunTable,
+  buildGridAnnotations,
   buildMatchQuery,
   buildRecordTypeQuery,
   buildRequiredFieldsColumnGroups,
@@ -28,9 +29,9 @@ import {
   extractSaveResults,
   filterVisibleColumnGroups,
   flattenColumnGroups,
-  groupRowErrors,
   isValidObjectApiName,
-  resolveRecordTypeSelection
+  resolveRecordTypeSelection,
+  selectUsedColumnApiNames
 } from 'c/inspectorNativeRecordEntryUtils';
 import { InspectorNativeQueryBridge } from 'c/inspectorNativeQueryBridge';
 import {
@@ -56,8 +57,6 @@ const UI_STATE_GRID = 'grid';
 const UI_STATE_MAPPING = 'mapping';
 const UI_STATE_PASTE = 'paste';
 const UI_STATE_MATCH_FIELDS = 'matchFields';
-const UI_STATE_COLUMN_PICKER = 'columnPicker';
-const UI_STATE_SAVE_OPTIONS = 'saveOptions';
 const UI_STATE_RESULTS = 'results';
 const UI_STATE_RECORD_TYPE_PICKER = 'recordTypePicker';
 const UI_STATE_DELETE_REVIEW = 'deleteReview';
@@ -70,10 +69,14 @@ const REQUIRED_ONLY_OPTION_VALUE = '__REQUIRED_ONLY__';
 const CSV_PREVIEW_ROW_COUNT = 3;
 const VIEW_MODE_FIELD = 'field';
 const VIEW_MODE_TABLE = 'table';
+// "Hide unused fields" shows only the fields the rows use; "View all fields" shows the layout.
+const COLUMN_VIEW_ALL = 'all';
+const COLUMN_VIEW_USED = 'used';
+const OPERATION_LABEL = { create: 'New', update: 'Update', unchanged: 'No changes', skipped: "Can't be saved" };
 const SUCCESS_STATUS_LABEL_BY_OPERATION = { create: 'Created', update: 'Updated', delete: 'Deleted', unchanged: 'Unchanged' };
 // Records whose current values are read per dry-run request.
 const DRY_RUN_RECORDS_PER_QUERY = 200;
-// Change lines drawn in the dry run; the CSV download has all of them.
+// Delete dry run lines drawn; the CSV download has all of them.
 const DRY_RUN_DISPLAY_LINES = 200;
 
 /**
@@ -92,8 +95,19 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   /** API name of the object to create records for. @type {string} */
   @api objectApiName;
 
-  /** Optional record type applied to every row in this batch. @type {string} */
-  @api recordTypeId;
+  /**
+   * Optional record type applied to every row in this batch. Changing it (or showAllFields,
+   * requiredFieldsOnly, useDefaultLayout) after load switches the layout and keeps the rows.
+   * @type {string}
+   */
+  @api
+  get recordTypeId() {
+    return this._recordTypeIdProp;
+  }
+  set recordTypeId(value) {
+    this._recordTypeIdProp = value;
+    this.scheduleLayoutChange();
+  }
 
   /**
    * Optional record type DeveloperName, used to pick a layout when the object has several active
@@ -106,20 +120,41 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
    * Skips the layout picker and shows every createable field (e.g. ?c__showAllFields=true). Takes
    * priority over layoutDeveloperName but not recordTypeId. @type {boolean}
    */
-  @api showAllFields = false;
+  @api
+  get showAllFields() {
+    return this._showAllFieldsProp;
+  }
+  set showAllFields(value) {
+    this._showAllFieldsProp = value;
+    this.scheduleLayoutChange();
+  }
 
   /**
    * Skips the layout picker and shows only fields the object itself requires
    * (e.g. ?c__requiredFieldsOnly=true). Takes priority over layoutDeveloperName but not
    * recordTypeId or showAllFields. @type {boolean}
    */
-  @api requiredFieldsOnly = false;
+  @api
+  get requiredFieldsOnly() {
+    return this._requiredFieldsOnlyProp;
+  }
+  set requiredFieldsOnly(value) {
+    this._requiredFieldsOnlyProp = value;
+    this.scheduleLayoutChange();
+  }
 
   /**
    * Skips the layout picker and uses the default layout (recordTypeId null). Takes priority over
    * layoutDeveloperName but not recordTypeId, showAllFields or requiredFieldsOnly. @type {boolean}
    */
-  @api useDefaultLayout = false;
+  @api
+  get useDefaultLayout() {
+    return this._useDefaultLayoutProp;
+  }
+  set useDefaultLayout(value) {
+    this._useDefaultLayoutProp = value;
+    this.scheduleLayoutChange();
+  }
 
   /**
    * Query mode: the grid is seeded with queried records (queryRecords) and columns come from
@@ -149,6 +184,11 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   isLoadingDryRun = false;
   errorMessage = '';
 
+  _recordTypeIdProp;
+  _showAllFieldsProp = false;
+  _requiredFieldsOnlyProp = false;
+  _useDefaultLayoutProp = false;
+  _layoutChangeScheduled = false;
   _layoutContext;
   _columnGroups = [];
   _flatColumns = [];
@@ -161,16 +201,18 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   _csvRows = [];
   _saveMode = SAVE_MODE_SOFT;
   _matchFieldApiNames = [];
-  // The dry run shown before a save (_dryRun: { entries, summary }) or a delete (_deleteDryRun),
-  // and what it was computed from, so toggling "clear blank cells" doesn't re-read the org.
+  // The check shown in the grid before a save (_dryRun: { entries, summary }, _annotations per
+  // row) or before a delete (_deleteDryRun), and what it was computed from, so toggling "clear
+  // blank cells" doesn't re-read the org. _checkStale: rows changed since the check.
   _dryRun;
   _dryRunInputs;
   _dryRunError = '';
+  _annotations = new Map();
+  _checkStale = false;
   _clearBlankCells = false;
-  _showFineRows = false;
+  _showAttentionOnly = false;
   _deleteDryRun;
   _resultsAreDelete = false;
-  _validationErrors = [];
   _saveResults = [];
   _allOrNothingIncomplete = false;
   _queryBridge = new InspectorNativeQueryBridge();
@@ -181,13 +223,18 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   _showAllFields = false;
   _showRequiredOnly = false;
   _ignoreLayoutRequired = false;
-  _hiddenColumnApiNames = new Set();
+  _columnView = COLUMN_VIEW_ALL;
+  _addedColumnApiNames = new Set();
+  _isAddFieldOpen = false;
   _viewMode = VIEW_MODE_FIELD;
   _isEditMode = false;
   _pageIndex = 0;
   _selectedClientIds = new Set();
 
+  _connected = false;
+
   connectedCallback() {
+    this._connected = true;
     // objectApiName goes unescaped into every GraphQL query, so anything that isn't a plain API
     // name is rejected first.
     if (!isValidObjectApiName(this.objectApiName)) {
@@ -197,6 +244,43 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     // Query mode has no layout to resolve; wiredQueryModeObjectInfo takes over.
     if (this.queryMode) return;
     this.resolveRecordType();
+  }
+
+  disconnectedCallback() {
+    this._connected = false;
+  }
+
+  // The layout inputs can change together (e.g. recordTypeId cleared and showAllFields set), so the
+  // switch waits a microtask and applies them at once.
+  scheduleLayoutChange() {
+    if (!this._connected || this.queryMode || !this._recordTypeResolved || this._layoutChangeScheduled) return;
+    this._layoutChangeScheduled = true;
+    // eslint-disable-next-line @lwc/lwc/no-async-operation
+    Promise.resolve().then(() => {
+      this._layoutChangeScheduled = false;
+      this.applyLayoutChange();
+    });
+  }
+
+  // Rows are kept; their values for fields the new layout doesn't have stay but aren't shown.
+  applyLayoutChange() {
+    const selection = resolveRecordTypeSelection({
+      recordTypeId: this.recordTypeId,
+      showAllFields: this.showAllFields,
+      requiredFieldsOnly: this.requiredFieldsOnly,
+      useDefaultLayout: this.useDefaultLayout,
+      layoutDeveloperName: this.layoutDeveloperName,
+      availableRecordTypes: this._availableRecordTypes
+    });
+    if (selection.mode === 'picker') return;
+    this._showAllFields = selection.mode === 'allFields';
+    this._showRequiredOnly = selection.mode === 'requiredOnly';
+    const recordTypeChanged = (selection.recordTypeId || null) !== (this._resolvedRecordTypeId || null);
+    this._resolvedRecordTypeId = selection.recordTypeId;
+    // A new record type re-fires the create-defaults wire, which rebuilds the columns; otherwise
+    // only the column mode changed.
+    if (!recordTypeChanged) this.rebuildColumns();
+    this.markCheckStale();
   }
 
   // Holds the create-defaults wire until resolveRecordType() has chosen a recordTypeId, so it
@@ -407,6 +491,11 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       );
     }
     this._flatColumns = flattenColumnGroups(this._columnGroups);
+    // A layout switch can drop match fields the new layout doesn't have.
+    const apiNames = new Set(this._flatColumns.map((column) => column.apiName));
+    if (this._matchFieldApiNames.some((apiName) => !apiNames.has(apiName))) {
+      this._matchFieldApiNames = this._matchFieldApiNames.filter((apiName) => apiNames.has(apiName));
+    }
   }
 
   seedInitialRows() {
@@ -444,13 +533,81 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return Boolean(this.errorMessage);
   }
 
-  // visible* getters hide columns from view only; validation and save read _flatColumns.
+  // visible* getters hide columns from view only; the check and the save read _flatColumns.
   get columnGroups() {
-    return filterVisibleColumnGroups(this._columnGroups, this._hiddenColumnApiNames);
+    return filterVisibleColumnGroups(this._columnGroups, this.hiddenColumnApiNames);
   }
 
   get visibleFlatColumns() {
     return flattenColumnGroups(this.columnGroups);
+  }
+
+  // Query mode always shows the queried fields.
+  get hiddenColumnApiNames() {
+    if (this.queryMode || this._columnView === COLUMN_VIEW_ALL) return new Set();
+    const used = selectUsedColumnApiNames({
+      columns: this._flatColumns,
+      rows: this._rows,
+      addedApiNames: this._addedColumnApiNames,
+      matchFieldApiNames: this._matchFieldApiNames,
+      annotations: this._annotations,
+      isRequired: (column) => this.effectiveRequired(column)
+    });
+    if (used.size === 0) return new Set();
+    return new Set(this._flatColumns.map((column) => column.apiName).filter((apiName) => !used.has(apiName)));
+  }
+
+  get showColumnViewControls() {
+    return !this.queryMode;
+  }
+
+  get isShowingUsedColumns() {
+    return this._columnView === COLUMN_VIEW_USED;
+  }
+
+  get columnViewToggleLabel() {
+    return this.isShowingUsedColumns ? 'View All Fields' : 'Hide Unused Fields';
+  }
+
+  get columnViewToggleIcon() {
+    return this.isShowingUsedColumns ? 'utility:preview' : 'utility:hide';
+  }
+
+  handleToggleColumnView() {
+    this._columnView = this.isShowingUsedColumns ? COLUMN_VIEW_ALL : COLUMN_VIEW_USED;
+    this._isAddFieldOpen = false;
+  }
+
+  // "Add Field" lists the fields hidden by "Hide unused fields".
+  get addFieldOptions() {
+    const hidden = this.hiddenColumnApiNames;
+    return this._flatColumns.filter((column) => hidden.has(column.apiName)).map((column) => ({ label: column.label, value: column.apiName }));
+  }
+
+  get isAddFieldDisabled() {
+    return this.addFieldOptions.length === 0;
+  }
+
+  get isAddFieldOpen() {
+    return this._isAddFieldOpen;
+  }
+
+  handleOpenAddField() {
+    this._isAddFieldOpen = !this._isAddFieldOpen;
+  }
+
+  handleAddFieldSelect(event) {
+    this._addedColumnApiNames = new Set(this._addedColumnApiNames).add(event.detail.value);
+    this._isAddFieldOpen = false;
+  }
+
+  get hiddenColumnCount() {
+    return this.hiddenColumnApiNames.size;
+  }
+
+  get hiddenColumnsText() {
+    const n = this.hiddenColumnCount;
+    return n ? `${n} unused field${n === 1 ? ' is' : 's are'} hidden.` : '';
   }
 
   get flatColumns() {
@@ -502,14 +659,14 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
         importedBlankFields: new Set()
       }));
     this._isEditMode = false;
-    this._validationErrors = [];
+    this.clearCheck();
     // Selection is only used in Edit mode, so it is cleared too.
     this._selectedClientIds = new Set();
   }
 
-  // Query mode adds a row-selection column for bulk delete.
+  // The remove and Row columns, plus the row-selection column in query mode.
   get columnCountWithAction() {
-    return this.visibleFlatColumns.length + (this.queryMode ? 2 : 1);
+    return this.visibleFlatColumns.length + (this.queryMode ? 3 : 2);
   }
 
   get hasNoRows() {
@@ -522,50 +679,17 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
 
   handleIgnoreLayoutRequiredChange(event) {
     this._ignoreLayoutRequired = event.target.checked;
-    this._validationErrors = [];
+    this.rebuildDryRun();
   }
 
-  get isColumnPickerState() {
-    return this._uiState === UI_STATE_COLUMN_PICKER;
-  }
-
-  // Required columns can't be hidden: their input would disappear but the requirement wouldn't,
-  // and reportValidity() only checks rendered fields.
-  get columnVisibilityOptions() {
-    return this._flatColumns
-      .filter((column) => !this.effectiveRequired(column))
-      .map((column) => ({ label: column.label, value: column.apiName }));
-  }
-
-  get visibleColumnApiNames() {
-    return this.columnVisibilityOptions.map((option) => option.value).filter((apiName) => !this._hiddenColumnApiNames.has(apiName));
-  }
-
-  get hasHiddenColumns() {
-    return this._hiddenColumnApiNames.size > 0;
-  }
-
-  handleOpenColumnPicker() {
-    this._uiState = UI_STATE_COLUMN_PICKER;
-  }
-
-  handleColumnPickerDone() {
-    this._uiState = UI_STATE_GRID;
-  }
-
-  // Only hideable (non-required) columns can be added to _hiddenColumnApiNames.
-  handleColumnVisibilityChange(event) {
-    const visible = new Set(event.detail.value);
-    const hideableApiNames = this.columnVisibilityOptions.map((option) => option.value);
-    this._hiddenColumnApiNames = new Set(hideableApiNames.filter((apiName) => !visible.has(apiName)));
-  }
-
-  handleShowAllColumns() {
-    this._hiddenColumnApiNames = new Set();
+  // The rows the grid lists: all of them, or only those the check flagged.
+  get listedRows() {
+    if (!this._showAttentionOnly) return this._rows;
+    return this._rows.filter((row) => this._annotations.get(row.clientId)?.needsAttention);
   }
 
   get pageCount() {
-    return Math.max(1, Math.ceil(this._rows.length / PAGE_SIZE));
+    return Math.max(1, Math.ceil(this.listedRows.length / PAGE_SIZE));
   }
 
   get currentPageIndex() {
@@ -573,13 +697,14 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   }
 
   get showPager() {
-    return this._rows.length > PAGE_SIZE;
+    return this.listedRows.length > PAGE_SIZE;
   }
 
   get pageSummary() {
+    const total = this.listedRows.length;
     const start = this.currentPageIndex * PAGE_SIZE;
-    const end = Math.min(start + PAGE_SIZE, this._rows.length);
-    return `Rows ${(start + 1).toLocaleString()}-${end.toLocaleString()} of ${this._rows.length.toLocaleString()}`;
+    const end = Math.min(start + PAGE_SIZE, total);
+    return `Rows ${(start + 1).toLocaleString()}-${end.toLocaleString()} of ${total.toLocaleString()}`;
   }
 
   get isFirstPage() {
@@ -626,24 +751,53 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   }
 
   get rows() {
-    const visibleApiNames = new Set(this.visibleFlatColumns.map((column) => column.apiName));
+    const visibleColumns = this.visibleFlatColumns;
+    const rowNumberByClientId = this.rowNumberByClientId();
     const start = this.currentPageIndex * PAGE_SIZE;
-    return this._rows.slice(start, start + PAGE_SIZE).map((row) => ({
-      clientId: row.clientId,
-      errorRowKey: `${row.clientId}-error`,
-      errorMessage: row.errorMessage,
-      selected: this._selectedClientIds.has(row.clientId),
-      cells: this._flatColumns
-        .filter((column) => visibleApiNames.has(column.apiName))
-        .map((column) => ({
-          ...column,
-          required: this.effectiveRequired(column),
-          editable: this.effectiveEditable(column),
-          notEditable: !this.effectiveEditable(column),
-          value: row.values[column.apiName] ?? null,
-          rawValue: String(row.values[column.apiName] ?? '')
-        }))
-    }));
+    return this.listedRows.slice(start, start + PAGE_SIZE).map((row) => {
+      const annotation = this._annotations.get(row.clientId);
+      return {
+        clientId: row.clientId,
+        rowNumber: rowNumberByClientId.get(row.clientId),
+        errorRowKey: `${row.clientId}-error`,
+        errorMessage: row.errorMessage,
+        selected: this._selectedClientIds.has(row.clientId),
+        status: this.formatRowStatus(annotation),
+        rowClass: annotation?.needsAttention ? 'grid-row_attention' : '',
+        cells: visibleColumns.map((column) => {
+          const cellNote = annotation?.cells.get(column.apiName);
+          return {
+            ...column,
+            required: this.effectiveRequired(column),
+            editable: this.effectiveEditable(column),
+            notEditable: !this.effectiveEditable(column),
+            value: row.values[column.apiName] ?? null,
+            rawValue: String(row.values[column.apiName] ?? ''),
+            cellClass: `${this.cellColumnClass}${cellNote?.problem ? ' grid-cell_problem' : ''}`,
+            hasProblem: Boolean(cellNote?.problem),
+            problemText: cellNote?.messages.join(' ') ?? '',
+            hasOldValue: Boolean(cellNote?.changed && cellNote.oldValue !== null),
+            oldValue: cellNote?.oldValue ?? ''
+          };
+        })
+      };
+    });
+  }
+
+  // The row's status cell: what saving it would do, and the row-level issues behind the i icon.
+  formatRowStatus(annotation) {
+    if (!annotation) return { label: '', hasIssues: false, issueText: '', className: 'grid-status' };
+    const label = OPERATION_LABEL[annotation.operation] ?? '';
+    const record = annotation.operation === 'update' || annotation.operation === 'unchanged' ? annotation.recordName || annotation.recordId : '';
+    const issueText = [...annotation.rowIssues, ...(record ? [`Matched record: ${record}`] : [])].join(' ');
+    const flagged = annotation.rowIssues.length > 0 || annotation.operation === 'skipped';
+    return {
+      label,
+      hasIssues: annotation.rowIssues.length > 0,
+      hasInfo: !annotation.rowIssues.length && Boolean(record),
+      issueText,
+      className: `grid-status${flagged ? ' grid-status_problem' : ''}`
+    };
   }
 
   // Table View (raw text cells) and Field View (typed inputs) render the same rows and columns.
@@ -735,10 +889,6 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._uiState === UI_STATE_MATCH_FIELDS;
   }
 
-  get isSaveOptionsState() {
-    return this._uiState === UI_STATE_SAVE_OPTIONS;
-  }
-
   get csvHeadersForMapping() {
     return this._csvHeaders;
   }
@@ -755,12 +905,27 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._rows.filter((row) => row.touched).length;
   }
 
+  // The check is current when it has loaded and no row changed since.
+  get isCheckCurrent() {
+    return Boolean(this._dryRun) && !this._checkStale;
+  }
+
+  // One button: "Check N Rows" runs the check, which is shown in the grid; once it's current the
+  // same button saves what the check showed.
   get saveButtonLabel() {
-    return this.touchedRowCount ? `Save (${this.touchedRowCount})` : 'Save';
+    if (this.isLoadingDryRun) return 'Checking...';
+    if (this.isCheckCurrent) return this.confirmSaveButtonLabel;
+    const n = this.touchedRowCount;
+    return n ? `Check ${n.toLocaleString()} Row${n === 1 ? '' : 's'}` : 'Check Rows';
+  }
+
+  get saveButtonIcon() {
+    return this.isCheckCurrent ? 'utility:save' : 'utility:preview';
   }
 
   get isSaveDisabled() {
-    return this.isSaving || this.isDeleting || this.touchedRowCount === 0;
+    if (this.isSaving || this.isDeleting || this.isLoadingDryRun || this.touchedRowCount === 0) return true;
+    return this.isCheckCurrent && this.isConfirmSaveDisabled;
   }
 
   // Save is possible only once the dry run has loaded, and only when it found something to write.
@@ -775,34 +940,18 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   get confirmSaveButtonLabel() {
     const summary = this._dryRun?.summary;
     const count = summary ? summary.creates + summary.updates : 0;
-    return count ? `Save ${count} Record${count === 1 ? '' : 's'}` : 'Save';
-  }
-
-  get validationErrors() {
-    return this._validationErrors;
+    return count ? `Save ${count.toLocaleString()} Record${count === 1 ? '' : 's'}` : 'Nothing to Save';
   }
 
   get saveModeOptions() {
     return [
-      {
-        value: SAVE_MODE_SOFT,
-        label: 'Partial success',
-        description: 'Save the rows that pass. Any row that fails stays in the grid with its error so you can fix and retry it.',
-        iconName: 'utility:success',
-        cardClass: this.saveModeCardClass(SAVE_MODE_SOFT)
-      },
-      {
-        value: SAVE_MODE_ALL_OR_NOTHING,
-        label: 'All or nothing',
-        description: 'Validate everything first. If a row still fails to save, stop immediately and report exactly what was already committed.',
-        iconName: 'utility:lock',
-        cardClass: this.saveModeCardClass(SAVE_MODE_ALL_OR_NOTHING)
-      }
+      { value: SAVE_MODE_SOFT, label: 'Save the other rows' },
+      { value: SAVE_MODE_ALL_OR_NOTHING, label: 'Stop saving (all or nothing)' }
     ];
   }
 
-  saveModeCardClass(value) {
-    return `save-mode-card${this._saveMode === value ? ' save-mode-card_selected' : ''}`;
+  handleSaveModeChange(event) {
+    this._saveMode = event.detail.value;
   }
 
   get saveMode() {
@@ -841,23 +990,46 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return this._clearBlankCells;
   }
 
+  // The check's summary above the grid.
   get dryRunSummaryItems() {
     const summary = this._dryRun?.summary;
     if (!summary) return [];
     const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
     const items = [];
-    if (summary.creates) items.push({ key: 'create', text: `${plural(summary.creates, 'new record', 'new records')} will be created`, className: '' });
+    if (summary.creates) items.push({ key: 'create', text: `${plural(summary.creates, 'new record', 'new records')}`, className: '' });
     if (summary.updates) {
-      items.push({ key: 'update', text: `${plural(summary.updates, 'record', 'records')} will be updated, ${plural(summary.changedFields, 'field', 'fields')} in all`, className: '' });
+      items.push({ key: 'update', text: `${plural(summary.updates, 'update', 'updates')} (${plural(summary.changedFields, 'field', 'fields')})`, className: '' });
     }
-    if (!summary.creates && !summary.updates) items.push({ key: 'nothing', text: 'Nothing will be saved.', className: '' });
-    if (summary.unchanged) {
-      items.push({ key: 'unchanged', text: `${plural(summary.unchanged, 'row already matches its record', 'rows already match their records')} and won't be saved`, className: '' });
-    }
-    if (summary.skipped) {
-      items.push({ key: 'skipped', text: `${plural(summary.skipped, "row can't", "rows can't")} be saved (see below)`, className: 'slds-text-color_error' });
-    }
+    if (summary.unchanged) items.push({ key: 'unchanged', text: `${plural(summary.unchanged, 'row', 'rows')} without changes`, className: 'slds-text-color_weak' });
+    if (summary.skipped) items.push({ key: 'skipped', text: `${plural(summary.skipped, "row can't", "rows can't")} be saved`, className: 'slds-text-color_error' });
+    if (!summary.creates && !summary.updates) items.push({ key: 'nothing', text: 'Nothing to save', className: 'slds-text-color_weak' });
     return items;
+  }
+
+  get hasCheck() {
+    return Boolean(this._dryRun);
+  }
+
+  get attentionRowCount() {
+    return [...this._annotations.values()].filter((annotation) => annotation.needsAttention).length;
+  }
+
+  get attentionText() {
+    const n = this.attentionRowCount;
+    return n ? `${n.toLocaleString()} row${n === 1 ? ' needs' : 's need'} attention: red cells have an ⓘ icon with the details.` : '';
+  }
+
+  get showAttentionOnly() {
+    return this._showAttentionOnly;
+  }
+
+  handleShowAttentionOnlyChange(event) {
+    this._showAttentionOnly = event.target.checked;
+    this._pageIndex = 0;
+  }
+
+  get isCheckStale() {
+    return Boolean(this._dryRun) && this._checkStale;
   }
 
   get hasClearedFields() {
@@ -881,8 +1053,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return new Map(this._rows.map((row, index) => [row.clientId, index + 1]));
   }
 
-  // The review list: rows needing attention (problems first, always shown) and rows that look fine
-  // (collapsed until "Show"). Each is capped for display; the CSV download has everything.
+  // The review list (rows needing attention first, then the rest), for the dry run CSV.
   get dryRunReview() {
     if (!this._dryRun) return { attention: [], fine: [] };
     const clientIds = new Set(this._dryRun.entries.map((entry) => entry.clientId));
@@ -893,85 +1064,6 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       rowNumberByClientId: this.rowNumberByClientId(),
       nameFieldApiName: this.nameFieldApiName
     });
-  }
-
-  // One table for the review: rows needing attention first, then (when shown) rows that look fine.
-  get reviewTable() {
-    const { attention, fine } = this.dryRunReview;
-    const shownAttention = attention.slice(0, DRY_RUN_DISPLAY_LINES);
-    const shownFine = this._showFineRows ? fine.slice(0, DRY_RUN_DISPLAY_LINES) : [];
-    const table = buildDryRunTable({ entries: [...shownAttention, ...shownFine], columns: this._flatColumns });
-    const rows = table.rows.map((row) => this.formatReviewRow(row));
-    return { columns: table.columns, attentionRows: rows.slice(0, shownAttention.length), fineRows: rows.slice(shownAttention.length) };
-  }
-
-  get hasReviewRows() {
-    return this.hasAttentionEntries || this.hasFineEntries;
-  }
-
-  get reviewColspan() {
-    return 4 + this.reviewTable.columns.length;
-  }
-
-  get hasAttentionEntries() {
-    return this.dryRunReview.attention.length > 0;
-  }
-
-  get attentionHeading() {
-    const n = this.dryRunReview.attention.length;
-    return `Needs attention: ${n.toLocaleString()} row${n === 1 ? '' : 's'}`;
-  }
-
-  get hasFineEntries() {
-    return this.dryRunReview.fine.length > 0;
-  }
-
-  get fineHeading() {
-    const n = this.dryRunReview.fine.length;
-    return `Looks fine: ${n.toLocaleString()} row${n === 1 ? '' : 's'}`;
-  }
-
-  get showFineRows() {
-    return this._showFineRows;
-  }
-
-  get fineToggleLabel() {
-    return this._showFineRows ? 'Hide' : 'Show';
-  }
-
-  get fineToggleIcon() {
-    return this._showFineRows ? 'utility:chevrondown' : 'utility:chevronright';
-  }
-
-  handleToggleFineRows() {
-    this._showFineRows = !this._showFineRows;
-  }
-
-  get dryRunTruncatedText() {
-    const { attention, fine } = this.dryRunReview;
-    const longest = Math.max(attention.length, this._showFineRows ? fine.length : 0);
-    return longest > DRY_RUN_DISPLAY_LINES ? `Each list shows its first ${DRY_RUN_DISPLAY_LINES} rows. Download the dry run CSV for all of them.` : '';
-  }
-
-  formatReviewRow(row) {
-    const actionLabel = { create: 'New', update: 'Update', unchanged: 'No changes', skipped: "Can't be saved" }[row.operation];
-    const values = this._rows.find((r) => r.clientId === row.clientId)?.values;
-    const recordLabel = row.recordName || (row.operation === 'create' ? this.getRecordDisplayName(values) : '') || row.recordId || '';
-    return {
-      key: row.clientId,
-      rowNumber: row.rowNumber,
-      actionLabel,
-      recordLabel,
-      issues: row.issues.map((text, index) => ({ key: index, text })),
-      cells: row.cells.map((cell) => {
-        let cellClass = 'dry-run-value';
-        if (cell.problem) cellClass += ' dry-run-cell_problem';
-        else if (!cell.written) cellClass += ' dry-run-cell_unwritten';
-        let newText = '';
-        if (cell.written) newText = cell.invalid ? `${cell.newValue} (not imported)` : cell.newValue ?? '(blank)';
-        return { key: cell.apiName, hasOld: cell.oldValue !== null, oldValue: cell.oldValue, newText, cellClass };
-      })
-    };
   }
 
   // The dry run CSV: rows needing attention first, one line per field written (or one line for a
@@ -1057,6 +1149,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   handleRemoveRow(event) {
     const clientId = Number(event.currentTarget.dataset.rowId);
     this._rows = this._rows.filter((row) => row.clientId !== clientId);
+    this.markCheckStale();
   }
 
   handleDownloadTemplate() {
@@ -1155,16 +1248,14 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
 
   handleMatchFieldChange(event) {
     this._matchFieldApiNames = event.detail.value;
+    this.markCheckStale();
   }
 
   toggleMatchField(apiName) {
     this._matchFieldApiNames = this._matchFieldApiNames.includes(apiName)
       ? this._matchFieldApiNames.filter((f) => f !== apiName)
       : [...this._matchFieldApiNames, apiName];
-  }
-
-  handleSaveModeCardClick(event) {
-    this._saveMode = event.currentTarget.dataset.value;
+    this.markCheckStale();
   }
 
   handleApplyMapping() {
@@ -1174,9 +1265,16 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
 
     this._rows = rowsToAdd;
     this._uiState = UI_STATE_GRID;
+    this._pageIndex = 0;
+    // An import shows only the imported fields; "View All Fields" brings the rest back.
+    this._columnView = COLUMN_VIEW_USED;
+    this._addedColumnApiNames = new Set();
     if (rowsToAdd.length < this._csvRows.length) {
       showToast(this, 'Row limit reached', `Only the first ${rowsToAdd.length} row(s) were imported`, 'warning');
     }
+    // The check runs straight away, so problems show in the preview.
+    this.clearCheck();
+    this.loadDryRun();
   }
 
   buildRowFromCsv(csvRow, mapping) {
@@ -1224,70 +1322,43 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       delete invalidImportValues[apiName];
       return { ...row, touched: true, errorMessage: '', values: { ...row.values, [apiName]: value }, suppliedFields, importedBlankFields, invalidImportValues };
     });
-    this._validationErrors = [];
+    // The edited cell's note no longer applies; the rest of the check is out of date until it runs
+    // again.
+    const annotation = this._annotations.get(clientId);
+    if (annotation?.cells.has(apiName)) {
+      const cells = new Map(annotation.cells);
+      cells.delete(apiName);
+      const annotations = new Map(this._annotations);
+      annotations.set(clientId, { ...annotation, cells, needsAttention: annotation.rowIssues.length > 0 || [...cells.values()].some((cell) => cell.problem) });
+      this._annotations = annotations;
+    }
+    this.markCheckStale();
+  }
+
+  markCheckStale() {
+    if (this._dryRun) this._checkStale = true;
+  }
+
+  clearCheck() {
+    this._dryRun = undefined;
+    this._dryRunInputs = undefined;
+    this._dryRunError = '';
+    this._annotations = new Map();
+    this._checkStale = false;
+    this._showAttentionOnly = false;
   }
 
   handleCancel() {
     this.dispatchEvent(new CustomEvent('cancel'));
   }
 
-  collectFieldViewErrors() {
-    const fieldElements = this.template.querySelectorAll('c-inspector-native-form-field');
-    const errors = [];
-    fieldElements.forEach((fieldEl) => {
-      const clientId = Number(fieldEl.dataset.rowId);
-      const row = this._rows.find((r) => r.clientId === clientId);
-      if (!row?.touched) return;
-      if (fieldEl.reportValidity()) return;
-      const value = row.values[fieldEl.field.apiName];
-      const isBlank = value === null || value === undefined || value === '';
-      errors.push({
-        rowNumber: this._rows.indexOf(row) + 1,
-        clientId,
-        apiName: fieldEl.field.apiName,
-        label: fieldEl.field.label,
-        message: fieldEl.getValidationMessage() || (isBlank ? 'Complete this field.' : 'Enter a valid value.')
-      });
-    });
-    return groupRowErrors(errors);
-  }
-
-  // Table View has no inputs to validate natively, so this only checks required, visible, editable
-  // columns left blank on touched rows.
-  collectTableViewErrors() {
-    const visibleApiNames = new Set(this.visibleFlatColumns.map((column) => column.apiName));
-    const errors = [];
-    this._rows.forEach((row, index) => {
-      if (!row.touched) return;
-      this._flatColumns
-        .filter((column) => column.editable && visibleApiNames.has(column.apiName) && this.effectiveRequired(column))
-        .forEach((column) => {
-          const value = row.values[column.apiName];
-          if (value !== null && value !== undefined && value !== '') return;
-          errors.push({ rowNumber: index + 1, clientId: row.clientId, apiName: column.apiName, label: column.label, message: 'Complete this field.' });
-        });
-    });
-    return groupRowErrors(errors);
-  }
-
-  /**
-   * Validates touched rows and lists the problems ("Row N: Label - message") in a red box above the
-   * grid, scrolled into view.
-   */
-  reportValidity() {
-    const errors = this.isTableView ? this.collectTableViewErrors() : this.collectFieldViewErrors();
-    this._validationErrors = errors;
-    if (errors.length) {
-      // eslint-disable-next-line @lwc/lwc/no-async-operation
-      Promise.resolve().then(() => this.template.querySelector('[data-id="validation-errors"]')?.focusBox());
-    }
-    return errors.length === 0;
-  }
-
   handleSaveClick() {
-    if (this.touchedRowCount === 0 || !this.reportValidity()) return;
-    this._uiState = UI_STATE_SAVE_OPTIONS;
-    this.loadDryRun();
+    if (this.isSaveDisabled) return;
+    if (this.isCheckCurrent) {
+      this.handleConfirmSave();
+    } else {
+      this.loadDryRun();
+    }
   }
 
   /**
@@ -1298,9 +1369,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
   async loadDryRun() {
     if (this.isLoadingDryRun) return;
     this.isLoadingDryRun = true;
-    this._dryRun = undefined;
-    this._dryRunInputs = undefined;
-    this._dryRunError = '';
+    this.clearCheck();
     try {
       const rows = this._rows.filter((row) => row.touched);
       const matchedIdByClientId = new Map();
@@ -1316,17 +1385,20 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       this._dryRunInputs = { clientIds: rows.map((row) => row.clientId), matchedIdByClientId, matchCountByClientId, currentValuesById };
       this.rebuildDryRun();
     } catch (error) {
-      this._dryRunError = `The dry run couldn't check the existing records, so nothing can be saved yet: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
+      this._dryRunError = `The check couldn't read the existing records, so nothing can be saved yet: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
     } finally {
       this.isLoadingDryRun = false;
     }
   }
 
+  // Recomputes the plan from the records already read: after the check, and when "clear blank
+  // cells" or "ignore layout-required fields" changes.
   rebuildDryRun() {
     if (!this._dryRunInputs) return;
     const clientIds = new Set(this._dryRunInputs.clientIds);
-    this._dryRun = buildChangePlan({
-      rows: this._rows.filter((row) => clientIds.has(row.clientId)),
+    const rows = this._rows.filter((row) => clientIds.has(row.clientId));
+    const plan = buildChangePlan({
+      rows,
       columns: this._flatColumns,
       matchedIdByClientId: this._dryRunInputs.matchedIdByClientId,
       matchCountByClientId: this._dryRunInputs.matchCountByClientId,
@@ -1334,6 +1406,9 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       clearBlanks: this._clearBlankCells,
       nameFieldApiName: this.nameFieldApiName
     });
+    const requiredColumns = this._flatColumns.filter((column) => column.editable && this.effectiveRequired(column));
+    this._dryRun = applyRequiredFieldCheck(plan, rows, requiredColumns);
+    this._annotations = buildGridAnnotations({ plan: this._dryRun, rows, columns: this._flatColumns, nameFieldApiName: this.nameFieldApiName });
   }
 
   // The fields to read for the dry run: every editable field a matched row supplies, plus the name.
@@ -1357,14 +1432,6 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       extractCurrentValues({ data }, this._layoutContext.objectApiName, fieldApiNames).forEach((values, id) => valuesById.set(id, values));
     }
     return valuesById;
-  }
-
-  handleBackFromSaveOptions() {
-    this._uiState = UI_STATE_GRID;
-    this._showFineRows = false;
-    this._dryRun = undefined;
-    this._dryRunInputs = undefined;
-    this._dryRunError = '';
   }
 
   // Writes exactly what the dry run showed: creates and the changed fields of updates. Unchanged
@@ -1397,8 +1464,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       this.setError(error);
     } finally {
       this.isSaving = false;
-      this._dryRun = undefined;
-      this._dryRunInputs = undefined;
+      this.clearCheck();
       // Results show whatever was attempted, including batches saved before an error.
       if (this._saveResults.length > 0) {
         this._uiState = UI_STATE_RESULTS;

@@ -34,7 +34,10 @@ import {
   flattenColumnGroups,
   groupRowErrors,
   isValidObjectApiName,
-  resolveRecordTypeSelection
+  resolveRecordTypeSelection,
+  applyRequiredFieldCheck,
+  buildGridAnnotations,
+  selectUsedColumnApiNames
 } from 'c/inspectorNativeRecordEntryUtils';
 
 // Minimal fake UI API objectInfo for a Lead-like object: a required compound Name field
@@ -813,5 +816,88 @@ describe('buildDryRunTable', () => {
     // A new record has no old value.
     expect(create.cells[0]).toMatchObject({ written: true, oldValue: null, newValue: 'New Co' });
     expect(create.cells[2].written).toBe(false);
+  });
+});
+
+describe('grid check', () => {
+  const columns = [
+    { apiName: 'Name', label: 'Account Name', editable: true, required: true, type: 'text' },
+    { apiName: 'Phone', label: 'Phone', editable: true, required: false, type: 'text' },
+    { apiName: 'SLA__c', label: 'SLA', editable: true, required: true, type: 'text' },
+    { apiName: 'Rating', label: 'Rating', editable: true, required: false, type: 'text' }
+  ];
+  const rows = [
+    { clientId: 1, values: { Name: 'Edge', Phone: '' }, suppliedFields: new Set(['Name', 'Phone']), importedBlankFields: new Set(['Phone']) },
+    { clientId: 2, values: { Name: 'New Co', SLA__c: null, Phone: null }, suppliedFields: new Set(['Name', 'Phone']), invalidImportValues: { Phone: 'n/a' } },
+    { clientId: 3, values: { Name: 'Other', SLA__c: 'Gold' }, suppliedFields: new Set(['Name']) }
+  ];
+  const plan = {
+    entries: [
+      { clientId: 1, operation: 'update', recordId: 'a1', recordName: 'Edge', changes: [{ apiName: 'Phone', label: 'Phone', oldValue: '555', newValue: '', clears: true }] },
+      { clientId: 2, operation: 'create', recordId: null, recordName: '', changes: [] },
+      { clientId: 3, operation: 'create', recordId: null, recordName: '', changes: [] }
+    ],
+    summary: { creates: 2, updates: 1, unchanged: 0, skipped: 0, sharedTargets: [] }
+  };
+
+  it('blocks new records that leave a required field blank, and leaves updates alone', () => {
+    const checked = applyRequiredFieldCheck(plan, rows, columns.filter((column) => column.required));
+    expect(checked.entries[0].operation).toBe('update');
+    expect(checked.entries[1]).toMatchObject({ operation: 'skipped', missingRequired: ['SLA__c'] });
+    expect(checked.entries[1].reason).toContain('SLA');
+    expect(checked.entries[2].operation).toBe('create');
+    expect(checked.summary).toMatchObject({ creates: 1, skipped: 1 });
+  });
+
+  it('puts problems on the cells they concern, with old values for changes', () => {
+    const checked = applyRequiredFieldCheck(plan, rows, columns.filter((column) => column.required));
+    const annotations = buildGridAnnotations({ plan: checked, rows, columns, nameFieldApiName: 'Name' });
+    const edge = annotations.get(1).cells.get('Phone');
+    expect(edge).toMatchObject({ problem: true, changed: true, oldValue: '555' });
+    expect(edge.messages[0]).toContain('Clears the current value "555"');
+    const newCo = annotations.get(2);
+    expect(newCo.cells.get('SLA__c').messages).toEqual(['Required for new records.']);
+    expect(newCo.cells.get('Phone').messages[0]).toContain('"n/a"');
+    expect(newCo.rowIssues[0]).toContain('fill in the required field');
+    expect(newCo.needsAttention).toBe(true);
+    expect(annotations.get(3).needsAttention).toBe(false);
+  });
+
+  it('keeps imported, added, match and problem fields when hiding unused fields', () => {
+    const annotations = new Map([[3, { cells: new Map([['SLA__c', { problem: true }]]) }]]);
+    const used = selectUsedColumnApiNames({
+      columns,
+      rows,
+      addedApiNames: new Set(['Rating']),
+      matchFieldApiNames: ['Name'],
+      annotations,
+      isRequired: (column) => column.required
+    });
+    expect([...used]).toEqual(['Name', 'Phone', 'SLA__c', 'Rating']);
+  });
+
+  it('keeps the required fields of a blank grid', () => {
+    const used = selectUsedColumnApiNames({ columns, rows: [{ clientId: 9, values: {} }], addedApiNames: new Set(), matchFieldApiNames: [], isRequired: (column) => column.required });
+    expect([...used]).toEqual(['Name', 'SLA__c']);
+  });
+});
+
+describe('picklist check', () => {
+  it('flags values that are not among the picklist values', () => {
+    const columns = [{ apiName: 'SLA__c', label: 'SLA', editable: true, type: 'picklist', options: [{ label: 'Gold', value: 'Gold' }] }];
+    const rows = [
+      { clientId: 1, values: { SLA__c: 'Diamond' }, suppliedFields: new Set(['SLA__c']) },
+      { clientId: 2, values: { SLA__c: 'Gold' }, suppliedFields: new Set(['SLA__c']) }
+    ];
+    const plan = {
+      entries: [
+        { clientId: 1, operation: 'update', recordId: 'a1', changes: [{ apiName: 'SLA__c', label: 'SLA', oldValue: 'Gold', newValue: 'Diamond' }] },
+        { clientId: 2, operation: 'create', recordId: null, changes: [] }
+      ],
+      summary: { sharedTargets: [] }
+    };
+    const annotations = buildGridAnnotations({ plan, rows, columns });
+    expect(annotations.get(1).cells.get('SLA__c').messages).toEqual(['"Diamond" isn\'t a value of the SLA picklist.']);
+    expect(annotations.get(2).needsAttention).toBe(false);
   });
 });

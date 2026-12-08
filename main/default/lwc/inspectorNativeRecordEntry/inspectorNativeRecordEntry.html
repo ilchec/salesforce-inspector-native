@@ -99,158 +99,6 @@
         ></lightning-dual-listbox>
       </template>
 
-      <template lwc:elseif={isColumnPickerState}>
-        <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_medium">
-          <p class="slds-text-body_regular">
-            Choose which fields to show in the grid. Hidden fields aren't shown or editable, but existing values
-            (like defaults) are unaffected.
-          </p>
-          <lightning-button label="Show All" onclick={handleShowAllColumns}></lightning-button>
-        </div>
-        <lightning-dual-listbox
-          label="Visible fields"
-          source-label="Hidden"
-          selected-label="Visible"
-          options={columnVisibilityOptions}
-          value={visibleColumnApiNames}
-          onchange={handleColumnVisibilityChange}
-        ></lightning-dual-listbox>
-      </template>
-
-      <template lwc:elseif={isSaveOptionsState}>
-        <div class="save-options-container">
-          <p class="slds-text-body_regular slds-text-align_center slds-m-bottom_large">
-            Saving {touchedRowCount} row(s). Choose how to handle a row that fails to save.
-          </p>
-          <div class="save-mode-options">
-            <template for:each={saveModeOptions} for:item="option">
-              <div
-                key={option.value}
-                class={option.cardClass}
-                data-value={option.value}
-                onclick={handleSaveModeCardClick}
-              >
-                <lightning-icon
-                  icon-name={option.iconName}
-                  size="medium"
-                  class="save-mode-icon"
-                ></lightning-icon>
-                <div class="save-mode-title">{option.label}</div>
-                <div class="save-mode-description">{option.description}</div>
-              </div>
-            </template>
-          </div>
-          <section class="dry-run" aria-label="Dry run">
-            <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small">
-              <h3 class="slds-text-heading_small">Dry run: what this save will do</h3>
-              <lightning-button
-                lwc:if={dryRun}
-                label="Download Dry Run CSV"
-                icon-name="utility:download"
-                onclick={handleDownloadDryRun}
-              ></lightning-button>
-            </div>
-            <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
-              Nothing has been saved yet. The existing records were read again to show what would change.
-            </p>
-            <div lwc:if={isLoadingDryRun} class="dry-run-loading">
-              <lightning-spinner alternative-text="Checking the existing records" size="small"></lightning-spinner>
-              <span class="slds-text-body_small slds-text-color_weak">Checking the existing records...</span>
-            </div>
-            <p lwc:if={dryRunError} class="slds-text-color_error">{dryRunError}</p>
-            <template lwc:if={dryRun}>
-              <ul class="dry-run-summary">
-                <template for:each={dryRunSummaryItems} for:item="item">
-                  <li key={item.key} class={item.className}>{item.text}</li>
-                </template>
-              </ul>
-              <div lwc:if={hasClearedFields} class="dry-run-warning slds-text-color_error">
-                <lightning-icon icon-name="utility:warning" size="x-small" variant="error"></lightning-icon>
-                <span>{clearedFieldsText}</span>
-              </div>
-              <lightning-input
-                lwc:if={showClearBlankCellsOption}
-                type="checkbox"
-                label="Clear fields where the imported cell is blank (off: blank cells leave the current value alone)"
-                checked={clearBlankCells}
-                onchange={handleClearBlankCellsChange}
-                class="slds-m-vertical_x-small"
-              ></lightning-input>
-              <p lwc:if={showAllOrNothingSkippedNote} class="slds-text-color_error slds-m-vertical_x-small">
-                All or nothing can't save while some rows can't be saved. Fix those rows, or choose Partial success.
-              </p>
-              <div lwc:if={hasReviewRows} class="dry-run-table-wrap">
-                <table class="slds-table slds-table_bordered slds-table_cell-buffer dry-run-review-table">
-                  <thead>
-                    <tr class="slds-line-height_reset">
-                      <th scope="col" class="dry-run-col_row">Row</th>
-                      <th scope="col">Action</th>
-                      <th scope="col">Record</th>
-                      <th scope="col">Issues</th>
-                      <template for:each={reviewTable.columns} for:item="column">
-                        <th key={column.apiName} scope="col">{column.label}</th>
-                      </template>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr lwc:if={hasAttentionEntries} class="dry-run-group-row dry-run-group-row_attention">
-                      <td colspan={reviewColspan}>
-                        <lightning-icon icon-name="utility:warning" size="xx-small" variant="warning" class="slds-m-right_x-small"></lightning-icon>
-                        {attentionHeading}
-                      </td>
-                    </tr>
-                    <template for:each={reviewTable.attentionRows} for:item="row">
-                      <tr key={row.key} class="dry-run-row_attention">
-                        <td class="dry-run-col_row">{row.rowNumber}</td>
-                        <td>{row.actionLabel}</td>
-                        <td class="dry-run-record">{row.recordLabel}</td>
-                        <td class="slds-cell-wrap dry-run-issues-cell">
-                          <ol class="dry-run-issues">
-                            <template for:each={row.issues} for:item="issue">
-                              <li key={issue.key}>{issue.text}</li>
-                            </template>
-                          </ol>
-                        </td>
-                        <template for:each={row.cells} for:item="cell">
-                          <td key={cell.key} class={cell.cellClass}>
-                            <template lwc:if={cell.hasOld}><s class="dry-run-old">{cell.oldValue}</s><span class="dry-run-arrow">→</span></template>
-                            {cell.newText}
-                          </td>
-                        </template>
-                      </tr>
-                    </template>
-                    <tr lwc:if={hasFineEntries} class="dry-run-group-row">
-                      <td colspan={reviewColspan}>
-                        <button type="button" class="slds-button dry-run-toggle" aria-expanded={showFineRows} onclick={handleToggleFineRows}>
-                          <lightning-icon icon-name={fineToggleIcon} size="xx-small" class="slds-m-right_x-small"></lightning-icon>
-                          {fineHeading}
-                          <span class="slds-m-left_x-small slds-text-link">{fineToggleLabel}</span>
-                        </button>
-                      </td>
-                    </tr>
-                    <template for:each={reviewTable.fineRows} for:item="row">
-                      <tr key={row.key}>
-                        <td class="dry-run-col_row">{row.rowNumber}</td>
-                        <td>{row.actionLabel}</td>
-                        <td class="dry-run-record">{row.recordLabel}</td>
-                        <td></td>
-                        <template for:each={row.cells} for:item="cell">
-                          <td key={cell.key} class={cell.cellClass}>
-                            <template lwc:if={cell.hasOld}><s class="dry-run-old">{cell.oldValue}</s><span class="dry-run-arrow">→</span></template>
-                            {cell.newText}
-                          </td>
-                        </template>
-                      </tr>
-                    </template>
-                  </tbody>
-                </table>
-              </div>
-              <p lwc:if={dryRunTruncatedText} class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">{dryRunTruncatedText}</p>
-            </template>
-          </section>
-        </div>
-      </template>
-
       <template lwc:elseif={isDeleteReviewState}>
         <section class="dry-run" aria-label="Dry run">
           <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small">
@@ -370,9 +218,16 @@
               onclick={handleOpenMatchFields}
             ></lightning-button>
             <lightning-button
-              label="Manage Columns"
-              icon-name="utility:filterList"
-              onclick={handleOpenColumnPicker}
+              lwc:if={isShowingUsedColumns}
+              label="Add Field"
+              icon-name="utility:add"
+              onclick={handleOpenAddField}
+              disabled={isAddFieldDisabled}
+            ></lightning-button>
+            <lightning-button
+              label={columnViewToggleLabel}
+              icon-name={columnViewToggleIcon}
+              onclick={handleToggleColumnView}
             ></lightning-button>
             <lightning-button
               label="Download CSV Template"
@@ -388,6 +243,12 @@
               label="Paste from Excel"
               icon-name="utility:copy_to_clipboard"
               onclick={handleOpenPaste}
+            ></lightning-button>
+            <lightning-button
+              lwc:if={hasCheck}
+              label="Download Dry Run CSV"
+              icon-name="utility:download"
+              onclick={handleDownloadDryRun}
             ></lightning-button>
             <input
               type="file"
@@ -418,16 +279,61 @@
         <div lwc:if={hasMatchFields} class="slds-text-body_small slds-text-color_weak matching-by-line">
           Matching by: {matchFieldSummary}
         </div>
-        <div lwc:if={hasHiddenColumns} class="slds-text-body_small slds-text-color_weak matching-by-line">
-          Some fields are hidden.
-          <button type="button" class="slds-button detail-link" onclick={handleOpenColumnPicker}>Manage Columns</button>
+        <div lwc:if={isAddFieldOpen} class="add-field-picker">
+          <lightning-combobox
+            label="Add a field"
+            placeholder="Choose a field..."
+            options={addFieldOptions}
+            onchange={handleAddFieldSelect}
+          ></lightning-combobox>
+        </div>
+        <div lwc:if={hiddenColumnsText} class="slds-text-body_small slds-text-color_weak matching-by-line">
+          {hiddenColumnsText}
+          <button type="button" class="slds-button detail-link slds-m-left_xx-small" onclick={handleToggleColumnView}>View all fields</button>
         </div>
 
-        <c-inspector-native-error-list
-          data-id="validation-errors"
-          heading="Fix these fields before saving"
-          messages={validationErrors}
-        ></c-inspector-native-error-list>
+        <section lwc:if={isLoadingDryRun} class="check-panel" aria-label="Checking">
+          <div class="dry-run-loading">
+            <lightning-spinner alternative-text="Checking the existing records" size="small"></lightning-spinner>
+            <span class="slds-text-body_small slds-text-color_weak">Checking the rows against the existing records. Nothing is saved yet.</span>
+          </div>
+        </section>
+        <p lwc:if={dryRunError} class="slds-text-color_error slds-m-bottom_small">{dryRunError}</p>
+        <section lwc:if={hasCheck} class="check-panel" aria-label="Check before saving">
+          <div class="check-summary">
+            <strong>Before saving:</strong>
+            <template for:each={dryRunSummaryItems} for:item="item">
+              <span key={item.key} class={item.className}>{item.text}</span>
+            </template>
+          </div>
+          <p lwc:if={isCheckStale} class="slds-text-body_small check-stale">
+            <lightning-icon icon-name="utility:refresh" size="xx-small" class="slds-m-right_xx-small"></lightning-icon>
+            Rows changed since the check. Click "{saveButtonLabel}" to check them again.
+          </p>
+          <div lwc:if={attentionText} class="check-attention">
+            <span class="slds-text-color_error">{attentionText}</span>
+            <lightning-input
+              type="checkbox"
+              label="Show only these rows"
+              checked={showAttentionOnly}
+              onchange={handleShowAttentionOnlyChange}
+            ></lightning-input>
+          </div>
+          <div lwc:if={hasClearedFields} class="dry-run-warning slds-text-color_error">
+            <lightning-icon icon-name="utility:warning" size="x-small" variant="error"></lightning-icon>
+            <span>{clearedFieldsText}</span>
+          </div>
+          <lightning-input
+            lwc:if={showClearBlankCellsOption}
+            type="checkbox"
+            label="Clear fields where the imported cell is blank (off: blank cells leave the current value alone)"
+            checked={clearBlankCells}
+            onchange={handleClearBlankCellsChange}
+          ></lightning-input>
+          <p lwc:if={showAllOrNothingSkippedNote} class="slds-text-color_error slds-text-body_small">
+            "Stop saving (all or nothing)" can't save while some rows can't be saved. Fix or remove those rows, or choose "Save the other rows".
+          </p>
+        </section>
 
         <div>
           <table class="slds-table slds-table_bordered slds-table_cell-buffer record-grid-table">
@@ -443,6 +349,7 @@
                   />
                 </th>
                 <th class="row-action-col" scope="col"><span class="slds-assistive-text">Row Actions</span></th>
+                <th class="status-col" scope="col">Row</th>
                 <template for:each={columnGroups} for:item="group">
                   <th key={group.id} colspan={group.columnCount} scope="colgroup" class="slds-text-align_center">
                     <div class="slds-truncate" title={group.heading}>{group.heading}</div>
@@ -452,6 +359,7 @@
               <tr lwc:if={isTableView} class="slds-line-height_reset">
                 <th lwc:if={queryMode} class="row-action-col" scope="col"></th>
                 <th class="row-action-col" scope="col"></th>
+                <th class="status-col" scope="col"></th>
                 <template for:each={visibleFlatColumns} for:item="column">
                   <th key={column.apiName} scope="col" class="raw-cell-col">
                     <div class="slds-truncate" title={column.label}>{column.label}</div>
@@ -461,7 +369,7 @@
             </thead>
             <tbody>
               <template for:each={rows} for:item="row">
-                <tr key={row.clientId}>
+                <tr key={row.clientId} class={row.rowClass}>
                   <td lwc:if={queryMode}>
                     <input
                       type="checkbox"
@@ -482,24 +390,40 @@
                       disabled={isRemoveRowDisabled}
                     ></lightning-button-icon>
                   </td>
+                  <td class={row.status.className}>
+                    <div class="grid-status-line">
+                      <span class="grid-row-number">{row.rowNumber}</span>
+                      <span>{row.status.label}</span>
+                      <lightning-helptext lwc:if={row.status.hasIssues} content={row.status.issueText} icon-variant="error"></lightning-helptext>
+                      <lightning-helptext lwc:elseif={row.status.hasInfo} content={row.status.issueText}></lightning-helptext>
+                    </div>
+                  </td>
                   <template for:each={row.cells} for:item="cell">
-                    <td key={cell.apiName} class={cellColumnClass}>
-                      <c-inspector-native-form-field
-                        lwc:if={isFieldView}
-                        field={cell}
-                        data-row-id={row.clientId}
-                        onfieldchange={handleFieldChange}
-                      ></c-inspector-native-form-field>
-                      <input
-                        lwc:else
-                        type="text"
-                        class="raw-cell-input"
-                        value={cell.rawValue}
-                        data-row-id={row.clientId}
-                        data-api-name={cell.apiName}
-                        onchange={handleRawCellChange}
-                        disabled={cell.notEditable}
-                      />
+                    <td key={cell.apiName} class={cell.cellClass}>
+                      <div class="grid-cell">
+                        <div class="grid-cell-input">
+                          <c-inspector-native-form-field
+                            lwc:if={isFieldView}
+                            field={cell}
+                            data-row-id={row.clientId}
+                            onfieldchange={handleFieldChange}
+                          ></c-inspector-native-form-field>
+                          <input
+                            lwc:else
+                            type="text"
+                            class="raw-cell-input"
+                            value={cell.rawValue}
+                            data-row-id={row.clientId}
+                            data-api-name={cell.apiName}
+                            onchange={handleRawCellChange}
+                            disabled={cell.notEditable}
+                          />
+                        </div>
+                        <lightning-helptext lwc:if={cell.hasProblem} content={cell.problemText} icon-variant="error" class="grid-cell-help"></lightning-helptext>
+                      </div>
+                      <div lwc:if={cell.hasOldValue} class="grid-old-value">
+                        <span class="slds-assistive-text">Current value:</span><s>{cell.oldValue}</s>
+                      </div>
                     </td>
                   </template>
                 </tr>
@@ -551,23 +475,6 @@
     <template lwc:elseif={isMatchFieldsState}>
       <lightning-button variant="brand" label="Done" onclick={handleMatchFieldsDone}></lightning-button>
     </template>
-    <template lwc:elseif={isColumnPickerState}>
-      <lightning-button variant="brand" label="Done" onclick={handleColumnPickerDone}></lightning-button>
-    </template>
-    <template lwc:elseif={isSaveOptionsState}>
-      <lightning-button
-        label="Back"
-        onclick={handleBackFromSaveOptions}
-        disabled={isSaving}
-        class="slds-m-right_x-small"
-      ></lightning-button>
-      <lightning-button
-        variant="brand"
-        label={confirmSaveButtonLabel}
-        disabled={isConfirmSaveDisabled}
-        onclick={handleConfirmSave}
-      ></lightning-button>
-    </template>
     <template lwc:elseif={isDeleteReviewState}>
       <lightning-button
         label="Back"
@@ -596,10 +503,20 @@
           onchange={handleIgnoreLayoutRequiredChange}
           class="ignore-required-checkbox"
         ></lightning-input>
+        <span class="slds-text-body_small save-mode-label">If a row fails:</span>
+        <lightning-combobox
+          label="If a row fails"
+          variant="label-hidden"
+          options={saveModeOptions}
+          value={saveMode}
+          onchange={handleSaveModeChange}
+          class="save-mode-select"
+        ></lightning-combobox>
         <lightning-button label="Cancel" onclick={handleCancel}></lightning-button>
         <lightning-button
           variant="brand"
           label={saveButtonLabel}
+          icon-name={saveButtonIcon}
           disabled={isSaveDisabled}
           onclick={handleSaveClick}
         ></lightning-button>

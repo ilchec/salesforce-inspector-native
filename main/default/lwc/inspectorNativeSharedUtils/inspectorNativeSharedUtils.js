@@ -106,6 +106,19 @@ function pickReferenceObjectApiName(referenceToInfos) {
   return (userInfo || referenceToInfos[0]).apiName;
 }
 
+/**
+ * Whether the object itself requires a field, apart from any layout. With Person Accounts the UI
+ * API marks Account.Name optional (a person account is named by FirstName/LastName instead), yet a
+ * business account can't be saved without it: when none of the object's name fields is required,
+ * a createable Name counts as required.
+ */
+function isApiRequired(apiName, fieldInfo, objectInfo) {
+  if (fieldInfo.required) return true;
+  if (apiName !== 'Name' || !fieldInfo.createable) return false;
+  const nameFields = objectInfo.nameFields || [];
+  return nameFields.includes('Name') && !nameFields.some((name) => objectInfo.fields?.[name]?.required);
+}
+
 function buildSingleFieldModel(apiName, label, required, editable, objectInfo, formValues, picklistData) {
   const fieldInfo = objectInfo.fields[apiName];
   if (!fieldInfo || UNSUPPORTED_DATA_TYPES.has(fieldInfo.dataType)) return null;
@@ -117,7 +130,7 @@ function buildSingleFieldModel(apiName, label, required, editable, objectInfo, f
     required: Boolean(required),
     // The field's own API-level required-ness, independent of any layout override above - lets
     // callers offer an "ignore layout-required fields" mode that only still blocks on this.
-    apiRequired: Boolean(fieldInfo.required),
+    apiRequired: isApiRequired(apiName, fieldInfo, objectInfo),
     editable: Boolean(editable),
     dataType: fieldInfo.dataType,
     type,

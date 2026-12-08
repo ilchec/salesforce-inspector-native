@@ -689,3 +689,137 @@ export function groupRowErrors(errors) {
     message: `Row ${group.rowNumber}: ${group.labels.join(', ')} — ${group.message}`
   }));
 }
+
+/**
+ * Turns new records that leave a required field blank into rows that can't be saved, with the
+ * fields listed (entry.missingRequired). Updates aren't checked: they only write what the row
+ * supplies, so a required field they don't touch keeps its value.
+ * @param {{ entries: Array, summary: object }} plan - From buildChangePlan.
+ * @param {Array} rows - The planned rows.
+ * @param {Array} requiredColumns - Editable columns that must have a value on a new record.
+ * @returns {{ entries: Array, summary: object }} A new plan; summary.creates and skipped adjusted.
+ */
+export function applyRequiredFieldCheck(plan, rows, requiredColumns) {
+  const rowByClientId = new Map(rows.map((row) => [row.clientId, row]));
+  let blocked = 0;
+  const entries = plan.entries.map((entry) => {
+    if (entry.operation !== 'create') return entry;
+    const values = rowByClientId.get(entry.clientId)?.values ?? {};
+    const missing = requiredColumns.filter((column) => isBlank(values[column.apiName]));
+    if (!missing.length) return entry;
+    blocked += 1;
+    return {
+      ...entry,
+      operation: 'skipped',
+      missingRequired: missing.map((column) => column.apiName),
+      reason: `New record without ${missing.map((column) => column.label).join(', ')}: fill in the required field${missing.length === 1 ? '' : 's'} first.`
+    };
+  });
+  return { entries, summary: { ...plan.summary, creates: plan.summary.creates - blocked, skipped: plan.summary.skipped + blocked } };
+}
+
+/**
+ * The check shown in the grid itself: per row, what saving it would do and the problems, per cell
+ * and for the row as a whole. Problem cells carry the messages for their tooltip; changed cells of
+ * an update carry the current value, shown struck through.
+ * @param {object} args
+ * @param {{ entries: Array, summary: object }} args.plan - From buildChangePlan (and applyRequiredFieldCheck).
+ * @param {Array} args.rows - The planned rows.
+ * @param {Array} args.columns - The grid's column models.
+ * @param {string} [args.nameFieldApiName] - The field that names a record.
+ * @returns {Map} clientId -> { operation, recordId, recordName, rowIssues: [text], needsAttention,
+ *   cells: Map(apiName -> { problem, messages: [text], changed, oldValue }) }
+ */
+export function buildGridAnnotations({ plan, rows, columns, nameFieldApiName }) {
+  const rowByClientId = new Map(rows.map((row) => [row.clientId, row]));
+  const labelByApiName = new Map(columns.map((column) => [column.apiName, column.label]));
+  const columnByApiName = new Map(columns.map((column) => [column.apiName, column]));
+  const sharedClientIds = new Set((plan.summary.sharedTargets ?? []).flatMap((target) => target.clientIds));
+  const annotations = new Map();
+  plan.entries.forEach((entry) => {
+    const row = rowByClientId.get(entry.clientId) ?? { values: {} };
+    const cells = new Map();
+    const cellOf = (apiName) => {
+      if (!cells.has(apiName)) cells.set(apiName, { problem: false, messages: [], changed: false, oldValue: null });
+      return cells.get(apiName);
+    };
+    const addProblem = (apiName, text) => {
+      const cell = cellOf(apiName);
+      cell.problem = true;
+      cell.messages.push(text);
+    };
+    (entry.changes ?? []).forEach((change) => {
+      const cell = cellOf(change.apiName);
+      cell.changed = true;
+      cell.oldValue = isBlank(change.oldValue) ? null : change.oldValue;
+      if (change.clears) addProblem(change.apiName, `Clears the current value${cell.oldValue === null ? '' : ` "${cell.oldValue}"`}.`);
+      if (change.apiName === nameFieldApiName) {
+        addProblem(change.apiName, 'Renames the record. If the rows were shifted, this row may be matched to the wrong record.');
+      }
+    });
+    Object.entries(row.invalidImportValues ?? {}).forEach(([apiName, raw]) => {
+      addProblem(apiName, `"${raw}" isn't a valid ${labelByApiName.get(apiName) ?? apiName} value, so this cell counts as blank.`);
+    });
+    (entry.missingRequired ?? []).forEach((apiName) => addProblem(apiName, 'Required for new records.'));
+    // Picklist values that aren't among the field's values: a restricted picklist rejects them,
+    // an unrestricted one saves a value nobody can pick again.
+    const written = entry.operation === 'update' ? (entry.changes ?? []).map((change) => change.apiName) : [...(row.suppliedFields ?? [])];
+    written.forEach((apiName) => {
+      const column = columnByApiName.get(apiName);
+      const value = row.values[apiName];
+      if (!column?.options?.length || isBlank(value)) return;
+      const allowed = new Set(column.options.map((option) => option.value));
+      const values = column.type === 'multipicklist' ? String(value).split(';') : [String(value)];
+      const unknown = values.filter((item) => !allowed.has(item));
+      if (unknown.length) {
+        addProblem(apiName, `${unknown.map((item) => `"${item}"`).join(', ')} isn't a value of the ${column.label} picklist.`);
+      }
+    });
+
+    const rowIssues = [];
+    if (entry.operation === 'skipped') rowIssues.push(entry.reason);
+    const isCreate = entry.operation === 'create' || Boolean(entry.missingRequired);
+    if (isCreate && row.suppliedFields && ![...row.suppliedFields].some((apiName) => !isBlank(row.values[apiName]))) {
+      rowIssues.push('Empty row: it would create a record with only default values.');
+    }
+    if (sharedClientIds.has(entry.clientId)) rowIssues.push('Another row updates the same record; the last one saved wins.');
+    annotations.set(entry.clientId, {
+      operation: entry.operation,
+      recordId: entry.recordId,
+      recordName: entry.recordName,
+      rowIssues,
+      cells,
+      needsAttention: rowIssues.length > 0 || [...cells.values()].some((cell) => cell.problem)
+    });
+  });
+  return annotations;
+}
+
+/**
+ * The columns "Hide unused fields" keeps: fields the rows supply (imported or edited), fields
+ * added with "Add field", match fields and fields with a problem. When no row supplies anything
+ * yet (a blank grid), the required columns are kept so there is something to fill in.
+ * @param {object} args
+ * @param {Array} args.columns - The grid's column models.
+ * @param {Array} args.rows - All rows.
+ * @param {Set<string>} args.addedApiNames - Fields added with "Add field".
+ * @param {string[]} args.matchFieldApiNames - Match fields.
+ * @param {Map} [args.annotations] - From buildGridAnnotations.
+ * @param {(column) => boolean} args.isRequired - Whether a column is required.
+ * @returns {Set<string>} API names to show.
+ */
+export function selectUsedColumnApiNames({ columns, rows, addedApiNames, matchFieldApiNames, annotations, isRequired }) {
+  const used = new Set([...(addedApiNames ?? []), ...(matchFieldApiNames ?? [])]);
+  let anySupplied = false;
+  rows.forEach((row) => {
+    (row.suppliedFields ?? []).forEach((apiName) => {
+      anySupplied = true;
+      used.add(apiName);
+    });
+  });
+  (annotations ?? new Map()).forEach((annotation) =>
+    annotation.cells.forEach((cell, apiName) => cell.problem && used.add(apiName))
+  );
+  if (!anySupplied) columns.filter((column) => column.editable && isRequired(column)).forEach((column) => used.add(column.apiName));
+  return new Set(columns.map((column) => column.apiName).filter((apiName) => used.has(apiName)));
+}
