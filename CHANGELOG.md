@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **New: dry run before every save in Create Records and Data Export & Query.** Before anything is
+  written, the existing records are read again. Each row is listed as a create, an update (with
+  current and new value per field), unchanged or skipped. Rows that need attention come first, with
+  the problem cells highlighted: invalid imported values, fields that would be cleared, renamed
+  records, rows that match several records, empty rows. Rows that look fine are collapsed below.
+  The dry run can still be downloaded as CSV. Deleting selected rows has its own dry run too.
+- **Fixed:** updating existing records from an import wrote every column on the layout, so fields
+  not in the file were blanked and Owner was set to the importer. Updates now write only the
+  fields the row supplies that actually change. Blank imported cells leave the current value alone
+  unless "Clear fields where the imported cell is blank" is checked.
+- **Fixed:** match fields compared text case-sensitively, so matching rows became duplicates. A row
+  that matches several records is now skipped instead of updating the first one.
+- Errors are shown on the page in a red box, as a numbered list, instead of in a toast. Validation
+  errors are grouped per row ("Row 1: Active, SLA — Complete this field.").
+
 - The demo and setup videos now have a spoken voiceover (Kokoro, open-source text-to-speech). The picture
   pauses briefly where the narration needs more time, so both videos are a little longer.
 - Added a security policy (private vulnerability reporting) and a CI workflow that runs the Jest

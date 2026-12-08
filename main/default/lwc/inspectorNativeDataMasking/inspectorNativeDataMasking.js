@@ -313,6 +313,7 @@ export default class InspectorNativeDataMasking extends LightningElement {
   async handleApplyClick() {
     if (this.isApplyDisabled) return;
     this.isApplying = true;
+    this.errorText = undefined;
     try {
       const fields = this.maskableFields.filter((field) => this._selectedFieldApiNames.includes(field.apiName));
       const columns = buildMaskingColumns(fields);
@@ -336,7 +337,7 @@ export default class InspectorNativeDataMasking extends LightningElement {
       }
       this._previewRows = undefined;
     } catch (error) {
-      showToast(this, 'Error applying masking', error?.body?.message ?? error?.message ?? 'Unknown error', 'error');
+      this.errorText = `Masking failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
     } finally {
       this.isApplying = false;
       this.applyStatus = undefined;

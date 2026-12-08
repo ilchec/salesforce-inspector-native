@@ -13,17 +13,25 @@ jest.mock(
 import {
   buildAllFieldsColumnGroups,
   buildBulkDeleteMutation,
+  buildChangePlan,
   buildColumnGroups,
+  buildCurrentValuesQuery,
+  buildDryRunCsv,
+  buildDryRunReview,
   buildMatchQuery,
   buildRecordTypeQuery,
   buildRequiredFieldsColumnGroups,
   buildUpsertMutation,
+  extractCurrentValues,
   extractDeleteResults,
+  extractMatchDetails,
   extractMatchedIds,
   extractRecordTypes,
   extractSaveResults,
+  fieldValuesEqual,
   filterVisibleColumnGroups,
   flattenColumnGroups,
+  groupRowErrors,
   isValidObjectApiName,
   resolveRecordTypeSelection
 } from 'c/inspectorNativeRecordEntryUtils';
@@ -467,5 +475,289 @@ describe('isValidObjectApiName', () => {
     ['Lead" } }, { IsActive: { eq: true', 'Lead}', 'Lead Account', '', null, undefined, 123].forEach((name) => {
       expect(isValidObjectApiName(name)).toBe(false);
     });
+  });
+});
+
+describe('buildUpsertMutation with fieldsByClientId', () => {
+  const columns = [
+    { apiName: 'Company', dataType: 'String', editable: true },
+    { apiName: 'Email', dataType: 'Email', editable: true },
+    { apiName: 'OwnerId', dataType: 'Reference', editable: true }
+  ];
+
+  it('writes only the listed fields for a row, so unmapped columns are not blanked', () => {
+    const rows = [{ clientId: 1, values: { Company: 'Acme', Email: null, OwnerId: '005ME' } }];
+    const mutation = buildUpsertMutation('Lead', columns, rows, new Map([[1, '00Q1']]), new Map([[1, ['Company']]]));
+    expect(mutation).toContain('LeadUpdate(input: { Id: "00Q1", Lead: { Company: "Acme" } })');
+    expect(mutation).not.toContain('Email');
+    expect(mutation).not.toContain('OwnerId');
+  });
+});
+
+describe('extractMatchDetails', () => {
+  const rows = [
+    { clientId: 1, values: { Email: 'A@B.com' } },
+    { clientId: 2, values: { Email: 'dup@x.com' } },
+    { clientId: 3, values: { Email: 'none@x.com' } }
+  ];
+  const result = {
+    data: {
+      uiapi: {
+        query: {
+          Lead: {
+            edges: [
+              { node: { Id: '00Q1', Email: { value: 'a@b.com' } } },
+              { node: { Id: '00Q2', Email: { value: 'dup@x.com' } } },
+              { node: { Id: '00Q3', Email: { value: 'dup@x.com' } } }
+            ]
+          }
+        }
+      }
+    }
+  };
+
+  it('matches text case-insensitively, as the eq filter does', () => {
+    expect(extractMatchDetails(result, 'Lead', ['Email'], rows).matchedIdByClientId.get(1)).toBe('00Q1');
+  });
+
+  it('counts how many records a row matches', () => {
+    const { matchCountByClientId, matchedIdByClientId } = extractMatchDetails(result, 'Lead', ['Email'], rows);
+    expect(matchCountByClientId.get(1)).toBe(1);
+    expect(matchCountByClientId.get(2)).toBe(2);
+    expect(matchedIdByClientId.has(3)).toBe(false);
+  });
+});
+
+describe('buildCurrentValuesQuery / extractCurrentValues', () => {
+  it('queries the fields by Id', () => {
+    const query = buildCurrentValuesQuery('Account', ['Name', 'Phone'], ['001A', '001B']);
+    expect(query).toContain('Account(where: { Id: { in: ["001A", "001B"] } }');
+    expect(query).toContain('Name { value } Phone { value }');
+  });
+
+  it('maps each record Id to its field values', () => {
+    const result = { data: { uiapi: { query: { Account: { edges: [{ node: { Id: '001A', Name: { value: 'Acme' }, Phone: { value: null } } }] } } } } };
+    expect(extractCurrentValues(result, 'Account', ['Name', 'Phone']).get('001A')).toEqual({ Name: 'Acme', Phone: null });
+  });
+});
+
+describe('fieldValuesEqual', () => {
+  it('treats null, undefined and empty text as the same blank', () => {
+    expect(fieldValuesEqual({ type: 'text' }, null, '')).toBe(true);
+    expect(fieldValuesEqual({ type: 'text' }, 'a', null)).toBe(false);
+  });
+
+  it('compares numbers by value and date-times by instant', () => {
+    expect(fieldValuesEqual({ type: 'number' }, '100.0', 100)).toBe(true);
+    expect(fieldValuesEqual({ type: 'datetime-local' }, '2026-01-01T10:00:00.000Z', '2026-01-01T10:00:00Z')).toBe(true);
+  });
+
+  it('treats the 15- and 18-character forms of an Id as the same', () => {
+    expect(fieldValuesEqual({ dataType: 'Reference' }, '005000000000001AAA', '005000000000001')).toBe(true);
+    expect(fieldValuesEqual({ dataType: 'Reference' }, '005000000000001AAA', '005000000000002')).toBe(false);
+  });
+
+  it('ignores the order of multi-select values', () => {
+    expect(fieldValuesEqual({ dataType: 'MultiPicklist' }, 'a;b', 'b;a')).toBe(true);
+  });
+
+  it('compares text exactly', () => {
+    expect(fieldValuesEqual({ type: 'text' }, 'Acme', 'acme')).toBe(false);
+  });
+});
+
+describe('buildChangePlan', () => {
+  const columns = [
+    { apiName: 'Name', label: 'Account Name', type: 'text', editable: true },
+    { apiName: 'Phone', label: 'Phone', type: 'text', editable: true },
+    { apiName: 'Website', label: 'Website', type: 'text', editable: true },
+    { apiName: 'OwnerId', label: 'Owner', type: 'text', editable: true }
+  ];
+  const currentValuesById = new Map([
+    ['001A', { Name: 'Acme', Phone: '555-0100', Website: 'acme.example' }],
+    ['001B', { Name: 'Globex', Phone: '555-0200', Website: null }]
+  ]);
+  const row = (clientId, values, supplied, blanks = []) => ({
+    clientId,
+    values,
+    suppliedFields: new Set(supplied),
+    importedBlankFields: new Set(blanks)
+  });
+  const plan = (rows, extra = {}) =>
+    buildChangePlan({ rows, columns, matchedIdByClientId: new Map([[1, '001A'], [2, '001B']]), currentValuesById, nameFieldApiName: 'Name', ...extra });
+
+  it('creates a row with no matching record, writing every editable column', () => {
+    const { entries, summary } = plan([row(9, { Name: 'New Co' }, ['Name'])]);
+    expect(entries[0]).toMatchObject({ operation: 'create', fieldsToWrite: ['Name', 'Phone', 'Website', 'OwnerId'] });
+    expect(summary.creates).toBe(1);
+  });
+
+  it('updates only supplied fields that differ, with the current and new values', () => {
+    const rows = [row(1, { Name: 'Acme', Phone: '555-0199', OwnerId: '005ME' }, ['Name', 'Phone'])];
+    const { entries, summary } = plan(rows);
+    expect(entries[0].operation).toBe('update');
+    expect(entries[0].recordName).toBe('Acme');
+    expect(entries[0].fieldsToWrite).toEqual(['Phone']);
+    expect(entries[0].changes).toEqual([{ apiName: 'Phone', label: 'Phone', oldValue: '555-0100', newValue: '555-0199', clears: false }]);
+    expect(summary).toMatchObject({ updates: 1, changedFields: 1, clearedFields: 0 });
+  });
+
+  it('marks a matched row with nothing different as unchanged, so it is not written', () => {
+    const { entries, summary } = plan([row(1, { Name: 'Acme' }, ['Name'])]);
+    expect(entries[0]).toMatchObject({ operation: 'unchanged', fieldsToWrite: [] });
+    expect(summary.unchanged).toBe(1);
+  });
+
+  it('leaves fields alone when the imported cell is blank, unless clearBlanks is set', () => {
+    const rows = [row(1, { Name: 'Acme', Website: null }, ['Name', 'Website'], ['Website'])];
+    expect(plan(rows).entries[0].operation).toBe('unchanged');
+    expect(plan(rows).summary.hasImportedBlanks).toBe(true);
+    const cleared = plan(rows, { clearBlanks: true });
+    expect(cleared.entries[0].changes[0]).toMatchObject({ apiName: 'Website', oldValue: 'acme.example', newValue: null, clears: true });
+    expect(cleared.summary.clearedFields).toBe(1);
+  });
+
+  it('clears a field the user emptied in the grid without needing clearBlanks', () => {
+    const { entries } = plan([row(1, { Phone: null }, ['Phone'])]);
+    expect(entries[0].changes[0]).toMatchObject({ apiName: 'Phone', clears: true });
+  });
+
+  it('skips a row matching several records instead of updating the first', () => {
+    const { entries, summary } = plan([row(1, { Phone: '1' }, ['Phone'])], { matchCountByClientId: new Map([[1, 3]]) });
+    expect(entries[0].operation).toBe('skipped');
+    expect(entries[0].reason).toContain('Matches 3 existing records');
+    expect(summary.skipped).toBe(1);
+  });
+
+  it('skips a row whose record could not be read', () => {
+    const { entries } = buildChangePlan({
+      rows: [row(1, { Phone: '1' }, ['Phone'])],
+      columns,
+      matchedIdByClientId: new Map([[1, '001GONE']]),
+      currentValuesById
+    });
+    expect(entries[0].operation).toBe('skipped');
+  });
+
+  it('warns when several rows update the same record', () => {
+    const { summary } = buildChangePlan({
+      rows: [row(1, { Phone: '1' }, ['Phone']), row(2, { Phone: '2' }, ['Phone'])],
+      columns,
+      matchedIdByClientId: new Map([[1, '001A'], [2, '001A']]),
+      currentValuesById
+    });
+    expect(summary.sharedTargets).toEqual([{ recordId: '001A', clientIds: [1, 2] }]);
+  });
+
+  it('compares every editable column for rows without supplied-field tracking', () => {
+    const { entries } = buildChangePlan({
+      rows: [{ clientId: 1, values: { Name: 'Acme', Phone: '555-0100', Website: 'acme.example', OwnerId: null } }],
+      columns,
+      matchedIdByClientId: new Map([[1, '001A']]),
+      currentValuesById
+    });
+    expect(entries[0].operation).toBe('unchanged');
+  });
+});
+
+describe('buildDryRunCsv', () => {
+  it('writes a header and one escaped line per entry', () => {
+    const csv = buildDryRunCsv([{ row: 1, operation: 'update', recordId: '001A', recordName: 'Acme; Inc', field: 'Phone', currentValue: '1', newValue: '2', note: '' }]);
+    expect(csv).toBe('Row;Operation;Record Id;Record Name;Field;Current Value;New Value;Issues\r\n1;update;001A;"Acme; Inc";Phone;1;2;\r\n');
+  });
+});
+
+describe('buildDryRunReview', () => {
+  const columns = [
+    { apiName: 'Name', label: 'Account Name', type: 'text', editable: true },
+    { apiName: 'Phone', label: 'Phone', type: 'text', editable: true },
+    { apiName: 'NumberOfEmployees', label: 'Employees', type: 'number', editable: true }
+  ];
+  const currentValuesById = new Map([
+    ['001A', { Name: 'Acme', Phone: '1' }],
+    ['001B', { Name: 'Globex', Phone: '2' }],
+    ['001C', { Name: 'Initech', Phone: '3' }]
+  ]);
+  const row = (clientId, values, supplied, extra = {}) => ({ clientId, values, suppliedFields: new Set(supplied), importedBlankFields: new Set(), ...extra });
+  const rows = [
+    row(1, { Name: 'Acme', Phone: '10' }, ['Name', 'Phone']),
+    row(2, { Name: 'Hooli', Phone: '2' }, ['Name', 'Phone']),
+    row(3, { Name: 'New Co', Phone: '5' }, ['Name', 'Phone']),
+    row(4, { Name: null }, ['Name']),
+    row(5, { Phone: '9' }, ['Phone']),
+    row(6, { Name: 'Bad Co', NumberOfEmployees: null }, ['Name', 'NumberOfEmployees'], {
+      importedBlankFields: new Set(['NumberOfEmployees']),
+      invalidImportValues: { NumberOfEmployees: 'lots' }
+    }),
+    row(7, { Name: 'Initech', Phone: null }, ['Name', 'Phone'])
+  ];
+  const plan = buildChangePlan({
+    rows,
+    columns,
+    matchedIdByClientId: new Map([[1, '001A'], [2, '001B'], [5, '001A'], [7, '001C']]),
+    matchCountByClientId: new Map([[5, 2]]),
+    currentValuesById,
+    nameFieldApiName: 'Name'
+  });
+  const review = buildDryRunReview({
+    plan,
+    rows,
+    columns,
+    rowNumberByClientId: new Map(rows.map((r, i) => [r.clientId, i + 1])),
+    nameFieldApiName: 'Name'
+  });
+
+  it('puts rows that cannot be saved first, then empty rows and bad values, then other problems', () => {
+    expect(review.attention.map((entry) => entry.rowNumber)).toEqual([5, 4, 6, 2, 7]);
+  });
+
+  it('lists rows without problems as fine, in row order', () => {
+    expect(review.fine.map((entry) => entry.rowNumber)).toEqual([1, 3]);
+  });
+
+  it('flags a rename as a possible mismatch and highlights the name field', () => {
+    const renamed = review.attention.find((entry) => entry.rowNumber === 2);
+    expect(renamed.issues[0]).toContain('Renames the record');
+    expect(renamed.fields.find((field) => field.apiName === 'Name')).toMatchObject({ currentValue: 'Globex', newValue: 'Hooli', problem: true });
+    expect(renamed.fields.find((field) => field.apiName === 'Phone')).toBeUndefined();
+  });
+
+  it('flags a cleared field and highlights it', () => {
+    const cleared = review.attention.find((entry) => entry.rowNumber === 7);
+    expect(cleared.issues).toEqual(['Clears Phone.']);
+    expect(cleared.fields[0]).toMatchObject({ apiName: 'Phone', currentValue: '3', newValue: null, problem: true });
+  });
+
+  it('flags an empty new row', () => {
+    expect(review.attention.find((entry) => entry.rowNumber === 4).issues[0]).toContain('Empty row');
+  });
+
+  it('flags an imported value that did not convert and shows the raw text', () => {
+    const bad = review.attention.find((entry) => entry.rowNumber === 6);
+    expect(bad.issues[0]).toContain('"lots" isn\'t a valid Employees value');
+    expect(bad.fields.find((field) => field.apiName === 'NumberOfEmployees')).toMatchObject({ newValue: 'lots', problem: true, invalid: true });
+  });
+
+  it('shows the values a new row writes', () => {
+    expect(review.fine.find((entry) => entry.rowNumber === 3).fields.map((field) => [field.label, field.newValue])).toEqual([
+      ['Account Name', 'New Co'],
+      ['Phone', '5']
+    ]);
+  });
+});
+
+describe('groupRowErrors', () => {
+  it('joins the fields of a row that share a message, keeping rows and messages apart', () => {
+    const errors = [
+      { rowNumber: 1, clientId: 1, apiName: 'Active__c', label: 'Active', message: 'Complete this field.' },
+      { rowNumber: 1, clientId: 1, apiName: 'SLA__c', label: 'SLA', message: 'Complete this field.' },
+      { rowNumber: 1, clientId: 1, apiName: 'NumberOfEmployees', label: 'Employees', message: 'Enter a valid value.' },
+      { rowNumber: 2, clientId: 2, apiName: 'Active__c', label: 'Active', message: 'Complete this field.' }
+    ];
+    expect(groupRowErrors(errors)).toEqual([
+      { key: '1-Active__c', message: 'Row 1: Active, SLA — Complete this field.' },
+      { key: '1-NumberOfEmployees', message: 'Row 1: Employees — Enter a valid value.' },
+      { key: '2-Active__c', message: 'Row 2: Active — Complete this field.' }
+    ]);
   });
 });

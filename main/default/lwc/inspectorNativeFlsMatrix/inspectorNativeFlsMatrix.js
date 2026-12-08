@@ -282,6 +282,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     const grantsJson = JSON.stringify(grants);
     const objectGrantsJson = JSON.stringify(objectGrants);
     this.isSaving = true;
+    this.errorText = undefined;
     try {
       // Two calls in sequence: the field grants need the object Read committed first (see
       // InspectorNativeFlsMatrix).
@@ -292,7 +293,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
       await refreshApex(this._wiredMatrix);
       showToast(this, 'Success', 'Object and field permissions saved', 'success');
     } catch (error) {
-      showToast(this, 'Error saving field permissions', error?.body?.message ?? error?.message ?? 'Unknown error', 'error');
+      this.errorText = `Saving the permissions failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
     } finally {
       this.isSaving = false;
     }

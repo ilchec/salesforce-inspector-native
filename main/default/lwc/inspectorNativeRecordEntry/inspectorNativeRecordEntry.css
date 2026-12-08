@@ -44,11 +44,6 @@
   margin-left: auto;
 }
 
-.validation-summary {
-  list-style: disc;
-  margin: 0.75rem 0 0 1.25rem;
-}
-
 .toolbar-menu {
   display: flex;
   flex-wrap: wrap;
@@ -182,4 +177,84 @@
   gap: 0.5rem;
   align-items: center;
   justify-content: flex-end;
+}
+
+.dry-run {
+  align-self: stretch;
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.dry-run-loading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding-left: 2.5rem;
+}
+
+.dry-run-summary {
+  list-style: disc;
+  margin: 0 0 0.5rem 1.25rem;
+}
+
+.dry-run-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.25rem 0;
+}
+
+.dry-run-table {
+  margin-top: 0.5rem;
+}
+
+.dry-run-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 1rem 0 0.5rem;
+  font-weight: 700;
+}
+
+.dry-run-group-heading_attention {
+  color: var(--slds-g-color-error-base-40, #ba0517);
+}
+
+.dry-run-toggle {
+  font-weight: 700;
+  color: inherit;
+}
+
+.dry-run-entry {
+  border: 1px solid var(--slds-g-color-border-base-1, #e5e5e5);
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.dry-run-entry_attention {
+  border-color: var(--slds-g-color-error-base-50, #ea001e);
+  border-left-width: 4px;
+}
+
+.dry-run-entry-title {
+  font-weight: 600;
+}
+
+.dry-run-issues {
+  list-style: decimal;
+  margin: 0.25rem 0 0 1.25rem;
+  color: #ba0517;
+}
+
+.dry-run-cell_problem td,
+.dry-run-row_problem td {
+  background: var(--slds-g-color-warning-base-95, #fef1d6);
+  font-weight: 600;
+}
+
+.dry-run-row-col {
+  width: 4rem;
 }

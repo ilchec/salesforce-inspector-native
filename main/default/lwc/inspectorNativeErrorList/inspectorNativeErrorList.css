@@ -1,0 +1,33 @@
+.error-list {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #ea001e;
+  border-left-width: 4px;
+  border-radius: 0.25rem;
+  background: #fef1ee;
+  color: #181818;
+}
+
+.error-list:focus {
+  outline: none;
+}
+
+.error-list-heading {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: #ba0517;
+}
+
+.error-list-single {
+  margin-top: 0.25rem;
+}
+
+.error-list-items {
+  list-style: decimal;
+  margin: 0.5rem 0 0 1.5rem;
+}
+
+.error-list-items li + li {
+  margin-top: 0.25rem;
+}

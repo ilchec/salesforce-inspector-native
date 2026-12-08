@@ -137,11 +137,11 @@
           class="slds-m-top_large"
         ></lightning-button>
 
-        <ul lwc:if={validationErrors.length} class="slds-text-color_error slds-text-body_small validation-summary">
-          <template for:each={validationErrors} for:item="err">
-            <li key={err.key}>{err.message}</li>
-          </template>
-        </ul>
+        <c-inspector-native-error-list
+          data-id="validation-errors"
+          heading="Fix these fields before deploying"
+          messages={validationErrors}
+        ></c-inspector-native-error-list>
 
         <div lwc:if={deployErrorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
           <span>{deployErrorText}</span>

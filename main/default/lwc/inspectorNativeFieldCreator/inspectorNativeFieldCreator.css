@@ -33,11 +33,6 @@
   padding: 0;
 }
 
-.validation-summary {
-  list-style: disc;
-  margin: 0.75rem 0 0 1.25rem;
-}
-
 .deploy-button-row {
   display: flex;
   align-items: center;

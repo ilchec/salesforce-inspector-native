@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>Shows errors in a red box on the page: a heading and a numbered list of what to fix. Internal helper component, not intended for standalone use.</description>
+</LightningComponentBundle>

@@ -115,9 +115,9 @@ export function flattenColumnGroups(columnGroups) {
   return columnGroups.flatMap((group) => group.columns);
 }
 
-function buildRowFieldAssignments(columns, rowValues) {
+function buildRowFieldAssignments(columns, rowValues, onlyApiNames) {
   return columns
-    .filter((column) => column.editable)
+    .filter((column) => column.editable && (!onlyApiNames || onlyApiNames.includes(column.apiName)))
     .map((column) => `${column.apiName}: ${serializeGqlValue(column.dataType, rowValues[column.apiName])}`)
     .join(', ');
 }
@@ -126,11 +126,13 @@ function buildRowFieldAssignments(columns, rowValues) {
  * One GraphQL mutation for a batch: an aliased {Object}Create or {Object}Update per row. A row
  * matched to an existing record (matchedIdByClientId) is updated, otherwise created. Aliases are
  * "row_{clientId}", which extractSaveResults uses to match results and errors to rows.
+ * fieldsByClientId (optional) limits a row to the listed fields; without an entry, every editable
+ * column is written.
  */
-export function buildUpsertMutation(objectApiName, columns, rows, matchedIdByClientId) {
+export function buildUpsertMutation(objectApiName, columns, rows, matchedIdByClientId, fieldsByClientId) {
   const rowMutations = rows
     .map((row) => {
-      const fieldStr = buildRowFieldAssignments(columns, row.values);
+      const fieldStr = buildRowFieldAssignments(columns, row.values, fieldsByClientId?.get(row.clientId));
       const existingId = matchedIdByClientId.get(row.clientId);
       if (existingId) {
         return `row_${row.clientId}: ${objectApiName}Update(input: { Id: "${existingId}", ${objectApiName}: { ${fieldStr} } }) { Record { Id } }`;
@@ -223,6 +225,10 @@ function buildRowMatchFilter(matchFieldApiNames, columns, row) {
   return conditions.length === 1 ? conditions[0] : `{ and: [${conditions.join(', ')}] }`;
 }
 
+// The most records one GraphQL query returns. Match queries ask for all of them so that a row
+// matching several records is detected rather than cut off.
+const MAX_QUERY_RECORDS = 2000;
+
 /**
  * A GraphQL query for existing records whose match fields equal any row's values, so
  * buildUpsertMutation can choose create or update per row. Rows missing a value for any match
@@ -238,7 +244,70 @@ export function buildMatchQuery(objectApiName, matchFieldApiNames, columns, rows
     query MatchExistingRecords {
       uiapi {
         query {
-          ${objectApiName}(where: ${whereClause}, first: ${matchableRows.length}) {
+          ${objectApiName}(where: ${whereClause}, first: ${MAX_QUERY_RECORDS}) {
+            edges {
+              node {
+                Id
+                ${fieldNodes}
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+}
+
+// The eq filter compares text case-insensitively, so the key does too.
+function buildMatchKey(matchFieldApiNames, valueOf) {
+  return matchFieldApiNames.map((f) => String(valueOf(f) ?? '').toLowerCase()).join('\u0001');
+}
+
+/**
+ * From a buildMatchQuery result: matchedIdByClientId (clientId -> the first matching record Id)
+ * and matchCountByClientId (clientId -> how many records match, for rows with at least one).
+ */
+export function extractMatchDetails(result, objectApiName, matchFieldApiNames, rows) {
+  const edges = result?.data?.uiapi?.query?.[objectApiName]?.edges ?? [];
+  const idsByMatchKey = new Map();
+  edges.forEach(({ node }) => {
+    const key = buildMatchKey(matchFieldApiNames, (f) => node[f]?.value);
+    if (!idsByMatchKey.has(key)) idsByMatchKey.set(key, []);
+    idsByMatchKey.get(key).push(node.Id);
+  });
+
+  const matchedIdByClientId = new Map();
+  const matchCountByClientId = new Map();
+  rows.forEach((row) => {
+    if (!matchFieldApiNames.every((f) => row.values[f])) return;
+    const ids = idsByMatchKey.get(buildMatchKey(matchFieldApiNames, (f) => row.values[f]));
+    if (!ids) return;
+    matchedIdByClientId.set(row.clientId, ids[0]);
+    matchCountByClientId.set(row.clientId, ids.length);
+  });
+  return { matchedIdByClientId, matchCountByClientId };
+}
+
+/**
+ * clientId -> existing record Id, from a buildMatchQuery result. When several records share the
+ * same match values, the first one returned wins.
+ */
+export function extractMatchedIds(result, objectApiName, matchFieldApiNames, rows) {
+  return extractMatchDetails(result, objectApiName, matchFieldApiNames, rows).matchedIdByClientId;
+}
+
+/**
+ * A GraphQL query for the current values of the given fields on the given records, used by the
+ * dry run before a save or delete.
+ */
+export function buildCurrentValuesQuery(objectApiName, fieldApiNames, recordIds) {
+  const idList = recordIds.map((id) => JSON.stringify(id)).join(', ');
+  const fieldNodes = fieldApiNames.map((f) => `${f} { value }`).join(' ');
+  return gql`
+    query CurrentValues {
+      uiapi {
+        query {
+          ${objectApiName}(where: { Id: { in: [${idList}] } }, first: ${MAX_QUERY_RECORDS}) {
             edges {
               node {
                 Id
@@ -253,25 +322,221 @@ export function buildMatchQuery(objectApiName, matchFieldApiNames, columns, rows
 }
 
 /**
- * clientId -> existing record Id, from a buildMatchQuery result. When several records share the
- * same match values, the first one returned wins.
+ * record Id -> { apiName: value } from a buildCurrentValuesQuery result.
  */
-export function extractMatchedIds(result, objectApiName, matchFieldApiNames, rows) {
+export function extractCurrentValues(result, objectApiName, fieldApiNames) {
   const edges = result?.data?.uiapi?.query?.[objectApiName]?.edges ?? [];
-  const idByMatchKey = new Map();
+  const valuesById = new Map();
   edges.forEach(({ node }) => {
-    const key = matchFieldApiNames.map((f) => node[f]?.value ?? '').join('');
-    if (!idByMatchKey.has(key)) idByMatchKey.set(key, node.Id);
+    const values = {};
+    fieldApiNames.forEach((f) => {
+      values[f] = node[f]?.value ?? null;
+    });
+    valuesById.set(node.Id, values);
+  });
+  return valuesById;
+}
+
+const isBlank = (value) => value === null || value === undefined || value === '';
+
+/**
+ * Whether a field's current value and a new value are the same, allowing for the forms the two
+ * arrive in: numbers as text or numbers, date-times with or without milliseconds, 15- or
+ * 18-character Ids, multi-select values in any order.
+ */
+export function fieldValuesEqual(column, currentValue, newValue) {
+  if (isBlank(currentValue) || isBlank(newValue)) return isBlank(currentValue) && isBlank(newValue);
+  if (column?.type === 'number') return Number(currentValue) === Number(newValue);
+  if (column?.type === 'datetime-local') return Date.parse(currentValue) === Date.parse(newValue);
+  // Ids compare on their case-sensitive 15-character form: a sheet may hold either length.
+  if (column?.dataType === 'Reference') return String(currentValue).slice(0, 15) === String(newValue).slice(0, 15);
+  if (column?.dataType === 'MultiPicklist') {
+    const sorted = (value) => String(value).split(';').sort().join(';');
+    return sorted(currentValue) === sorted(newValue);
+  }
+  return String(currentValue) === String(newValue);
+}
+
+/**
+ * Works out, before anything is written, what saving each row would do:
+ * - "create" when it matches no record. Every editable column is written.
+ * - "update" when it matches one record. Only the fields the row supplies (row.suppliedFields:
+ *   mapped columns and cells edited in the grid) whose value differs from the record's current
+ *   value are written. A blank imported cell (row.importedBlankFields) clears the field only when
+ *   clearBlanks is set.
+ * - "unchanged" when it matches one record and nothing differs. It isn't written.
+ * - "skipped" when it matches several records, or its record couldn't be read.
+ * @param {object} args
+ * @param {Array} args.rows - Rows to save: { clientId, values, suppliedFields?, importedBlankFields? }.
+ * @param {Array} args.columns - The grid's column models.
+ * @param {Map} args.matchedIdByClientId - clientId -> record Id to update.
+ * @param {Map} [args.matchCountByClientId] - clientId -> how many records the row matched.
+ * @param {Map} args.currentValuesById - record Id -> { apiName: value }.
+ * @param {boolean} [args.clearBlanks] - Whether blank imported cells clear the field.
+ * @param {string} [args.nameFieldApiName] - Field that names the record in the preview.
+ * @returns {{ entries: Array, summary: object }}
+ */
+export function buildChangePlan({ rows, columns, matchedIdByClientId, matchCountByClientId, currentValuesById, clearBlanks, nameFieldApiName }) {
+  const editableColumns = columns.filter((column) => column.editable);
+  const columnByApiName = new Map(editableColumns.map((column) => [column.apiName, column]));
+  const entries = rows.map((row) => {
+    const recordId = matchedIdByClientId.get(row.clientId);
+    if (!recordId) {
+      return { clientId: row.clientId, operation: 'create', recordId: null, recordName: '', fieldsToWrite: editableColumns.map((c) => c.apiName), changes: [] };
+    }
+    const current = currentValuesById.get(recordId);
+    const base = { clientId: row.clientId, recordId, recordName: (nameFieldApiName && current?.[nameFieldApiName]) || '', fieldsToWrite: [], changes: [] };
+    const matchCount = matchCountByClientId?.get(row.clientId) ?? 1;
+    if (matchCount > 1) {
+      return { ...base, operation: 'skipped', reason: `Matches ${matchCount} existing records. Choose match fields that identify one record.` };
+    }
+    if (!current) {
+      return { ...base, operation: 'skipped', reason: "The matching record couldn't be read. It may have been deleted, or you may not have access to it." };
+    }
+    const supplied = row.suppliedFields ? [...row.suppliedFields] : editableColumns.map((c) => c.apiName);
+    const importedBlanks = row.importedBlankFields ?? new Set();
+    const changes = supplied
+      .filter((apiName) => columnByApiName.has(apiName))
+      .filter((apiName) => clearBlanks || !importedBlanks.has(apiName))
+      .filter((apiName) => !fieldValuesEqual(columnByApiName.get(apiName), current[apiName], row.values[apiName]))
+      .map((apiName) => ({
+        apiName,
+        label: columnByApiName.get(apiName).label,
+        oldValue: current[apiName] ?? null,
+        newValue: row.values[apiName] ?? null,
+        clears: isBlank(row.values[apiName])
+      }));
+    return { ...base, operation: changes.length ? 'update' : 'unchanged', fieldsToWrite: changes.map((change) => change.apiName), changes };
   });
 
-  const matchedIdByClientId = new Map();
-  rows.forEach((row) => {
-    if (!matchFieldApiNames.every((f) => row.values[f])) return;
-    const key = matchFieldApiNames.map((f) => row.values[f] ?? '').join('');
-    const matchedId = idByMatchKey.get(key);
-    if (matchedId) matchedIdByClientId.set(row.clientId, matchedId);
+  // Several rows updating one record: the last one saved wins, which is rarely intended.
+  const clientIdsByRecordId = new Map();
+  entries
+    .filter((entry) => entry.operation === 'update' || entry.operation === 'unchanged')
+    .forEach((entry) => {
+      if (!clientIdsByRecordId.has(entry.recordId)) clientIdsByRecordId.set(entry.recordId, []);
+      clientIdsByRecordId.get(entry.recordId).push(entry.clientId);
+    });
+  const sharedTargets = [...clientIdsByRecordId.entries()]
+    .filter(([, clientIds]) => clientIds.length > 1)
+    .map(([recordId, clientIds]) => ({ recordId, clientIds }));
+
+  const count = (operation) => entries.filter((entry) => entry.operation === operation).length;
+  const changes = entries.flatMap((entry) => entry.changes);
+  return {
+    entries,
+    summary: {
+      creates: count('create'),
+      updates: count('update'),
+      unchanged: count('unchanged'),
+      skipped: count('skipped'),
+      changedFields: changes.length,
+      clearedFields: changes.filter((change) => change.clears).length,
+      sharedTargets,
+      hasImportedBlanks: rows.some((row) => matchedIdByClientId.has(row.clientId) && row.importedBlankFields?.size > 0)
+    }
+  };
+}
+
+// Lower sorts first in "Needs attention": rows that can't be saved, then empty rows and values
+// that didn't import, then the rest.
+const ISSUE_RANK = { skipped: 0, empty: 1, invalid: 1, clears: 2, renames: 2, sharedTarget: 2 };
+
+/**
+ * The dry run as a review list: per row, the data that would be written and any problems, split
+ * into rows that need attention (problems first) and rows that look fine.
+ * A row needs attention when it can't be saved, would create a record from an empty row, has an
+ * imported value that didn't parse (row.invalidImportValues: apiName -> raw text), clears a field
+ * that has a value, renames the record it updates (often a sign the rows don't line up with the
+ * records), or updates the same record as another row.
+ * @param {object} args
+ * @param {{ entries: Array, summary: object }} args.plan - From buildChangePlan.
+ * @param {Array} args.rows - The planned rows.
+ * @param {Array} args.columns - The grid's column models.
+ * @param {Map} args.rowNumberByClientId - clientId -> row number shown in the grid.
+ * @param {string} [args.nameFieldApiName] - The field that names a record.
+ * @returns {{ attention: Array, fine: Array }} Entries: { clientId, rowNumber, operation,
+ *   recordId, recordName, issues: [text], fields: [{ apiName, label, currentValue, newValue,
+ *   problem }] }, values unformatted.
+ */
+export function buildDryRunReview({ plan, rows, columns, rowNumberByClientId, nameFieldApiName }) {
+  const rowByClientId = new Map(rows.map((row) => [row.clientId, row]));
+  const columnByApiName = new Map(columns.filter((column) => column.editable).map((column) => [column.apiName, column]));
+  const sharedClientIds = new Set((plan.summary.sharedTargets ?? []).flatMap((target) => target.clientIds));
+  const reviewed = plan.entries.map((entry) => {
+    const row = rowByClientId.get(entry.clientId) ?? { values: {} };
+    const invalid = row.invalidImportValues ?? {};
+    const issueKinds = [];
+    const issues = [];
+    const addIssue = (kind, text) => {
+      issueKinds.push(kind);
+      issues.push(text);
+    };
+    let fields;
+    if (entry.operation === 'update') {
+      fields = entry.changes.map((change) => ({
+        apiName: change.apiName,
+        label: change.label,
+        currentValue: change.oldValue,
+        newValue: change.newValue,
+        problem: change.clears || change.apiName === nameFieldApiName
+      }));
+    } else {
+      // A new or skipped row shows what it carries: every non-blank editable value.
+      fields = [...columnByApiName.values()]
+        .filter((column) => !isBlank(row.values[column.apiName]))
+        .map((column) => ({ apiName: column.apiName, label: column.label, currentValue: null, newValue: row.values[column.apiName], problem: false }));
+    }
+    Object.entries(invalid).forEach(([apiName, raw]) => {
+      const label = columnByApiName.get(apiName)?.label ?? apiName;
+      addIssue('invalid', `"${raw}" isn't a valid ${label} value, so that cell counts as blank.`);
+      const existing = fields.find((field) => field.apiName === apiName);
+      if (existing) existing.problem = true;
+      else fields.push({ apiName, label, currentValue: null, newValue: raw, problem: true, invalid: true });
+    });
+    if (entry.operation === 'skipped') addIssue('skipped', entry.reason);
+    if (entry.operation === 'create' && row.suppliedFields && ![...row.suppliedFields].some((apiName) => !isBlank(row.values[apiName]))) {
+      addIssue('empty', 'Empty row: it would create a record with only default values.');
+    }
+    const cleared = entry.changes.filter((change) => change.clears);
+    if (cleared.length) addIssue('clears', `Clears ${cleared.map((change) => change.label).join(', ')}.`);
+    const rename = entry.changes.find((change) => change.apiName === nameFieldApiName);
+    if (rename) addIssue('renames', 'Renames the record. If the rows were shifted, this row may be matched to the wrong record.');
+    if (sharedClientIds.has(entry.clientId)) addIssue('sharedTarget', 'Another row updates the same record; the last one saved wins.');
+    const rank = issueKinds.length ? Math.min(...issueKinds.map((kind) => ISSUE_RANK[kind])) : Infinity;
+    return {
+      clientId: entry.clientId,
+      rowNumber: rowNumberByClientId.get(entry.clientId),
+      operation: entry.operation,
+      recordId: entry.recordId,
+      recordName: entry.recordName,
+      issues,
+      fields,
+      rank
+    };
   });
-  return matchedIdByClientId;
+  const byRow = (a, b) => a.rowNumber - b.rowNumber;
+  return {
+    attention: reviewed.filter((entry) => entry.issues.length).sort((a, b) => a.rank - b.rank || byRow(a, b)),
+    fine: reviewed.filter((entry) => !entry.issues.length).sort(byRow)
+  };
+}
+
+/**
+ * The dry run as CSV: one line per field a row writes (or one line for a row that writes nothing),
+ * and one per record of a delete. The Issues column holds the row's problems.
+ * @param {Array} lines - [{ row, operation, recordId, recordName, field, currentValue, newValue, note }].
+ */
+export function buildDryRunCsv(lines) {
+  const headers = ['Row', 'Operation', 'Record Id', 'Record Name', 'Field', 'Current Value', 'New Value', 'Issues'];
+  const escape = (value) => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[";\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const body = lines.map((line) =>
+    [line.row, line.operation, line.recordId, line.recordName, line.field, line.currentValue, line.newValue, line.note].map(escape).join(';')
+  );
+  return [headers.join(';'), ...body].join('\r\n') + '\r\n';
 }
 
 /**
@@ -363,4 +628,22 @@ export function filterVisibleColumnGroups(columnGroups, hiddenApiNames) {
       return { ...group, columns, columnCount: columns.length };
     })
     .filter((group) => group.columnCount > 0);
+}
+/**
+ * Joins field errors that share a row and a message into one line, so a row missing four required
+ * fields reads "Row 1: Active, SLA, Expiry, Serial — Complete this field." instead of four lines.
+ * @param {Array} errors - [{ rowNumber, clientId, apiName, label, message }] in display order.
+ * @returns {Array} [{ key, message }]
+ */
+export function groupRowErrors(errors) {
+  const groups = new Map();
+  errors.forEach((error) => {
+    const groupKey = `${error.rowNumber}\u0000${error.message}`;
+    if (!groups.has(groupKey)) groups.set(groupKey, { key: `${error.clientId}-${error.apiName}`, rowNumber: error.rowNumber, message: error.message, labels: [] });
+    groups.get(groupKey).labels.push(error.label);
+  });
+  return [...groups.values()].map((group) => ({
+    key: group.key,
+    message: `Row ${group.rowNumber}: ${group.labels.join(', ')} — ${group.message}`
+  }));
 }

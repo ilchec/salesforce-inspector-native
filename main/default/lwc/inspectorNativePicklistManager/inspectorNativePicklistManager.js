@@ -202,16 +202,17 @@ export default class InspectorNativePicklistManager extends LightningElement {
   async handleSaveClick() {
     if (this.isSaveDisabled) return;
     this.isSaving = true;
+    this.errorText = undefined;
     try {
       const result = await savePicklistValues({ customFieldId: this._customFieldId, valuesJson: JSON.stringify(this._values) });
       if (result.success) {
         this._originalValuesJson = JSON.stringify(this._values);
         showToast(this, 'Success', 'Picklist values saved', 'success');
       } else {
-        showToast(this, 'Error saving picklist values', result.message ?? 'Unknown error', 'error');
+        this.errorText = `Saving the picklist values failed: ${result.message ?? 'Unknown error'}`;
       }
     } catch (error) {
-      showToast(this, 'Error saving picklist values', error?.body?.message ?? error?.message ?? 'Unknown error', 'error');
+      this.errorText = `Saving the picklist values failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
     } finally {
       this.isSaving = false;
     }

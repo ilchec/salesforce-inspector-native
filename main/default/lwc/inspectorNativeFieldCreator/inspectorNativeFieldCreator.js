@@ -3,7 +3,6 @@ import deployCustomFields from '@salesforce/apex/InspectorNativeFieldCreator.dep
 import getCreatableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getCreatableObjects';
 import InspectorNativeFieldOptions from 'c/inspectorNativeFieldOptions';
 import InspectorNativeFieldPermissions from 'c/inspectorNativeFieldPermissions';
-import { showToast } from 'c/inspectorNativeSharedUtils';
 import { LightningElement, wire } from 'lwc';
 
 const FIELD_TYPE_OPTIONS = [
@@ -307,7 +306,8 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     const errors = this.validate();
     this._validationErrors = errors;
     if (errors.length) {
-      showToast(this, 'Fix the highlighted fields before deploying', errors.map((err) => err.message).join('\n'), 'error', 'sticky');
+      // eslint-disable-next-line @lwc/lwc/no-async-operation
+      Promise.resolve().then(() => this.template.querySelector('[data-id="validation-errors"]')?.focusBox());
       return;
     }
 
