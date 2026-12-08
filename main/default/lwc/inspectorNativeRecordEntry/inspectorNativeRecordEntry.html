@@ -179,76 +179,72 @@
               <p lwc:if={showAllOrNothingSkippedNote} class="slds-text-color_error slds-m-vertical_x-small">
                 All or nothing can't save while some rows can't be saved. Fix those rows, or choose Partial success.
               </p>
-              <template lwc:if={hasAttentionEntries}>
-                <h4 class="dry-run-group-heading dry-run-group-heading_attention">
-                  <lightning-icon icon-name="utility:warning" size="x-small" variant="warning"></lightning-icon>
-                  {attentionHeading}
-                </h4>
-                <template for:each={attentionEntries} for:item="entry">
-                  <div key={entry.key} class={entry.entryClass}>
-                    <div class="dry-run-entry-title">{entry.title}</div>
-                    <ol class="dry-run-issues">
-                      <template for:each={entry.issues} for:item="issue">
-                        <li key={issue.key}>{issue.text}</li>
+              <div lwc:if={hasReviewRows} class="dry-run-table-wrap">
+                <table class="slds-table slds-table_bordered slds-table_cell-buffer dry-run-review-table">
+                  <thead>
+                    <tr class="slds-line-height_reset">
+                      <th scope="col" class="dry-run-col_row">Row</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Record</th>
+                      <th scope="col">Issues</th>
+                      <template for:each={reviewTable.columns} for:item="column">
+                        <th key={column.apiName} scope="col">{column.label}</th>
                       </template>
-                    </ol>
-                    <template lwc:if={entry.hasFields}>
-                      <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout dry-run-table">
-                        <thead>
-                          <tr class="slds-line-height_reset">
-                            <th scope="col">Field</th>
-                            <th lwc:if={entry.isUpdate} scope="col">Current value</th>
-                            <th scope="col">New value</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <template for:each={entry.fields} for:item="field">
-                            <tr key={field.key} class={field.cellClass}>
-                              <td>{field.label}</td>
-                              <td lwc:if={entry.isUpdate} class="slds-cell-wrap">{field.currentValue}</td>
-                              <td class="slds-cell-wrap">{field.newValue}</td>
-                            </tr>
-                          </template>
-                        </tbody>
-                      </table>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr lwc:if={hasAttentionEntries} class="dry-run-group-row dry-run-group-row_attention">
+                      <td colspan={reviewColspan}>
+                        <lightning-icon icon-name="utility:warning" size="xx-small" variant="warning" class="slds-m-right_x-small"></lightning-icon>
+                        {attentionHeading}
+                      </td>
+                    </tr>
+                    <template for:each={reviewTable.attentionRows} for:item="row">
+                      <tr key={row.key} class="dry-run-row_attention">
+                        <td class="dry-run-col_row">{row.rowNumber}</td>
+                        <td>{row.actionLabel}</td>
+                        <td class="dry-run-record">{row.recordLabel}</td>
+                        <td class="slds-cell-wrap dry-run-issues-cell">
+                          <ol class="dry-run-issues">
+                            <template for:each={row.issues} for:item="issue">
+                              <li key={issue.key}>{issue.text}</li>
+                            </template>
+                          </ol>
+                        </td>
+                        <template for:each={row.cells} for:item="cell">
+                          <td key={cell.key} class={cell.cellClass}>
+                            <template lwc:if={cell.hasOld}><s class="dry-run-old">{cell.oldValue}</s><span class="dry-run-arrow">→</span></template>
+                            {cell.newText}
+                          </td>
+                        </template>
+                      </tr>
                     </template>
-                  </div>
-                </template>
-              </template>
-              <template lwc:if={hasFineEntries}>
-                <h4 class="dry-run-group-heading">
-                  <button type="button" class="slds-button dry-run-toggle" aria-expanded={showFineRows} onclick={handleToggleFineRows}>
-                    <lightning-icon icon-name={fineToggleIcon} size="x-small" class="slds-m-right_x-small"></lightning-icon>
-                    {fineHeading}
-                    <span class="slds-m-left_x-small slds-text-link">{fineToggleLabel}</span>
-                  </button>
-                </h4>
-                <template for:each={fineEntries} for:item="entry">
-                  <div key={entry.key} class={entry.entryClass}>
-                    <div class="dry-run-entry-title">{entry.title}</div>
-                    <template lwc:if={entry.hasFields}>
-                      <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout dry-run-table">
-                        <thead>
-                          <tr class="slds-line-height_reset">
-                            <th scope="col">Field</th>
-                            <th lwc:if={entry.isUpdate} scope="col">Current value</th>
-                            <th scope="col">New value</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <template for:each={entry.fields} for:item="field">
-                            <tr key={field.key}>
-                              <td>{field.label}</td>
-                              <td lwc:if={entry.isUpdate} class="slds-cell-wrap">{field.currentValue}</td>
-                              <td class="slds-cell-wrap">{field.newValue}</td>
-                            </tr>
-                          </template>
-                        </tbody>
-                      </table>
+                    <tr lwc:if={hasFineEntries} class="dry-run-group-row">
+                      <td colspan={reviewColspan}>
+                        <button type="button" class="slds-button dry-run-toggle" aria-expanded={showFineRows} onclick={handleToggleFineRows}>
+                          <lightning-icon icon-name={fineToggleIcon} size="xx-small" class="slds-m-right_x-small"></lightning-icon>
+                          {fineHeading}
+                          <span class="slds-m-left_x-small slds-text-link">{fineToggleLabel}</span>
+                        </button>
+                      </td>
+                    </tr>
+                    <template for:each={reviewTable.fineRows} for:item="row">
+                      <tr key={row.key}>
+                        <td class="dry-run-col_row">{row.rowNumber}</td>
+                        <td>{row.actionLabel}</td>
+                        <td class="dry-run-record">{row.recordLabel}</td>
+                        <td></td>
+                        <template for:each={row.cells} for:item="cell">
+                          <td key={cell.key} class={cell.cellClass}>
+                            <template lwc:if={cell.hasOld}><s class="dry-run-old">{cell.oldValue}</s><span class="dry-run-arrow">→</span></template>
+                            {cell.newText}
+                          </td>
+                        </template>
+                      </tr>
                     </template>
-                  </div>
-                </template>
-              </template>
+                  </tbody>
+                </table>
+              </div>
               <p lwc:if={dryRunTruncatedText} class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">{dryRunTruncatedText}</p>
             </template>
           </section>

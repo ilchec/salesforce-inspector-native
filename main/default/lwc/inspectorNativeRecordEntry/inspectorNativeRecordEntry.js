@@ -16,6 +16,7 @@ import {
   buildCurrentValuesQuery,
   buildDryRunCsv,
   buildDryRunReview,
+  buildDryRunTable,
   buildMatchQuery,
   buildRecordTypeQuery,
   buildRequiredFieldsColumnGroups,
@@ -894,13 +895,22 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     });
   }
 
-  get attentionEntries() {
-    return this.dryRunReview.attention.slice(0, DRY_RUN_DISPLAY_LINES).map((entry) => this.formatReviewEntry(entry, true));
+  // One table for the review: rows needing attention first, then (when shown) rows that look fine.
+  get reviewTable() {
+    const { attention, fine } = this.dryRunReview;
+    const shownAttention = attention.slice(0, DRY_RUN_DISPLAY_LINES);
+    const shownFine = this._showFineRows ? fine.slice(0, DRY_RUN_DISPLAY_LINES) : [];
+    const table = buildDryRunTable({ entries: [...shownAttention, ...shownFine], columns: this._flatColumns });
+    const rows = table.rows.map((row) => this.formatReviewRow(row));
+    return { columns: table.columns, attentionRows: rows.slice(0, shownAttention.length), fineRows: rows.slice(shownAttention.length) };
   }
 
-  get fineEntries() {
-    if (!this._showFineRows) return [];
-    return this.dryRunReview.fine.slice(0, DRY_RUN_DISPLAY_LINES).map((entry) => this.formatReviewEntry(entry, false));
+  get hasReviewRows() {
+    return this.hasAttentionEntries || this.hasFineEntries;
+  }
+
+  get reviewColspan() {
+    return 4 + this.reviewTable.columns.length;
   }
 
   get hasAttentionEntries() {
@@ -943,25 +953,24 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
     return longest > DRY_RUN_DISPLAY_LINES ? `Each list shows its first ${DRY_RUN_DISPLAY_LINES} rows. Download the dry run CSV for all of them.` : '';
   }
 
-  formatReviewEntry(entry, needsAttention) {
-    const display = (value) => (value === null || value === undefined || value === '' ? '(blank)' : String(value));
-    const operationLabel = { create: 'New record', update: 'Update', unchanged: 'No changes', skipped: "Can't be saved" }[entry.operation];
-    const values = this._rows.find((row) => row.clientId === entry.clientId)?.values;
-    const recordLabel = entry.recordName || (entry.operation === 'create' ? this.getRecordDisplayName(values) : '') || entry.recordId || '';
+  formatReviewRow(row) {
+    const actionLabel = { create: 'New', update: 'Update', unchanged: 'No changes', skipped: "Can't be saved" }[row.operation];
+    const values = this._rows.find((r) => r.clientId === row.clientId)?.values;
+    const recordLabel = row.recordName || (row.operation === 'create' ? this.getRecordDisplayName(values) : '') || row.recordId || '';
     return {
-      key: entry.clientId,
-      title: `Row ${entry.rowNumber} · ${operationLabel}${recordLabel ? ` · ${recordLabel}` : ''}`,
-      entryClass: needsAttention ? 'dry-run-entry dry-run-entry_attention' : 'dry-run-entry',
-      issues: entry.issues.map((text, index) => ({ key: index, text })),
-      hasFields: entry.fields.length > 0,
-      isUpdate: entry.operation === 'update',
-      fields: entry.fields.map((field) => ({
-        key: field.apiName,
-        label: field.label,
-        currentValue: entry.operation === 'update' ? display(field.currentValue) : '',
-        newValue: field.invalid ? `${field.newValue} (not imported)` : display(field.newValue),
-        cellClass: field.problem ? 'dry-run-cell_problem' : ''
-      }))
+      key: row.clientId,
+      rowNumber: row.rowNumber,
+      actionLabel,
+      recordLabel,
+      issues: row.issues.map((text, index) => ({ key: index, text })),
+      cells: row.cells.map((cell) => {
+        let cellClass = 'dry-run-value';
+        if (cell.problem) cellClass += ' dry-run-cell_problem';
+        else if (!cell.written) cellClass += ' dry-run-cell_unwritten';
+        let newText = '';
+        if (cell.written) newText = cell.invalid ? `${cell.newValue} (not imported)` : cell.newValue ?? '(blank)';
+        return { key: cell.apiName, hasOld: cell.oldValue !== null, oldValue: cell.oldValue, newText, cellClass };
+      })
     };
   }
 

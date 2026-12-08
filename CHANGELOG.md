@@ -3,10 +3,11 @@
 ## Unreleased
 
 - **New: dry run before every save in Create Records and Data Export & Query.** Before anything is
-  written, the existing records are read again. Each row is listed as a create, an update (with
-  current and new value per field), unchanged or skipped. Rows that need attention come first, with
-  the problem cells highlighted: invalid imported values, fields that would be cleared, renamed
-  records, rows that match several records, empty rows. Rows that look fine are collapsed below.
+  written, the existing records are read again and shown in one table, a record per row and a
+  column per field written: current values struck through next to the new ones. Rows that need
+  attention come first, with their issues listed and the problem cells in red: invalid imported
+  values, fields that would be cleared, renamed records, rows that match several records, empty
+  rows. Rows that look fine are collapsed below.
   The dry run can still be downloaded as CSV. Deleting selected rows has its own dry run too.
 - **Fixed:** updating existing records from an import wrote every column on the layout, so fields
   not in the file were blanked and Owner was set to the importer. Updates now write only the

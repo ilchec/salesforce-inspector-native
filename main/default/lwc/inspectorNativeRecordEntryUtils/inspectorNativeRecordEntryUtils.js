@@ -523,6 +523,48 @@ export function buildDryRunReview({ plan, rows, columns, rowNumberByClientId, na
 }
 
 /**
+ * The dry run review as one table: a column per field that any listed row writes (in the grid's
+ * column order), a row per record. A cell holds the current value (shown struck through, when the
+ * record has one) and the new value; cells a row doesn't write are empty.
+ * @param {object} args
+ * @param {Array} args.entries - buildDryRunReview entries, in display order.
+ * @param {Array} args.columns - The grid's column models, for the column order.
+ * @returns {{ columns: Array<{ apiName, label }>, rows: Array }}
+ */
+export function buildDryRunTable({ entries, columns }) {
+  const order = new Map(columns.map((column, index) => [column.apiName, index]));
+  const labelByApiName = new Map();
+  entries.forEach((entry) => entry.fields.forEach((field) => labelByApiName.set(field.apiName, field.label)));
+  const tableColumns = [...labelByApiName.entries()]
+    .map(([apiName, label]) => ({ apiName, label }))
+    .sort((a, b) => (order.get(a.apiName) ?? Infinity) - (order.get(b.apiName) ?? Infinity));
+  const rows = entries.map((entry) => {
+    const fieldByApiName = new Map(entry.fields.map((field) => [field.apiName, field]));
+    return {
+      clientId: entry.clientId,
+      rowNumber: entry.rowNumber,
+      operation: entry.operation,
+      recordId: entry.recordId,
+      recordName: entry.recordName,
+      issues: entry.issues,
+      cells: tableColumns.map(({ apiName }) => {
+        const field = fieldByApiName.get(apiName);
+        if (!field) return { apiName, written: false, oldValue: null, newValue: null, problem: false, invalid: false };
+        return {
+          apiName,
+          written: true,
+          oldValue: entry.operation === 'update' && !isBlank(field.currentValue) ? field.currentValue : null,
+          newValue: isBlank(field.newValue) ? null : field.newValue,
+          problem: Boolean(field.problem),
+          invalid: Boolean(field.invalid)
+        };
+      })
+    };
+  });
+  return { columns: tableColumns, rows };
+}
+
+/**
  * The dry run as CSV: one line per field a row writes (or one line for a row that writes nothing),
  * and one per record of a delete. The Issues column holds the row's problems.
  * @param {Array} lines - [{ row, operation, recordId, recordName, field, currentValue, newValue, note }].

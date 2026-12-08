@@ -18,6 +18,7 @@ import {
   buildCurrentValuesQuery,
   buildDryRunCsv,
   buildDryRunReview,
+  buildDryRunTable,
   buildMatchQuery,
   buildRecordTypeQuery,
   buildRequiredFieldsColumnGroups,
@@ -759,5 +760,58 @@ describe('groupRowErrors', () => {
       { key: '1-NumberOfEmployees', message: 'Row 1: Employees — Enter a valid value.' },
       { key: '2-Active__c', message: 'Row 2: Active — Complete this field.' }
     ]);
+  });
+});
+
+describe('buildDryRunTable', () => {
+  const columns = [{ apiName: 'Name' }, { apiName: 'Phone' }, { apiName: 'Website' }, { apiName: 'NumberOfEmployees' }];
+  const entries = [
+    {
+      clientId: 2,
+      rowNumber: 2,
+      operation: 'update',
+      recordId: '001A',
+      recordName: 'Granite',
+      issues: ['bad'],
+      fields: [
+        { apiName: 'Website', label: 'Website', currentValue: 'granite.com', newValue: null, problem: true },
+        { apiName: 'NumberOfEmployees', label: 'Employees', currentValue: null, newValue: 'lots', problem: true, invalid: true }
+      ]
+    },
+    {
+      clientId: 3,
+      rowNumber: 3,
+      operation: 'create',
+      recordId: null,
+      recordName: '',
+      issues: [],
+      fields: [
+        { apiName: 'Phone', label: 'Phone', currentValue: null, newValue: '555', problem: false },
+        { apiName: 'Name', label: 'Account Name', currentValue: null, newValue: 'New Co', problem: false }
+      ]
+    }
+  ];
+
+  it('makes one column per written field, in the grid column order', () => {
+    expect(buildDryRunTable({ entries, columns }).columns).toEqual([
+      { apiName: 'Name', label: 'Account Name' },
+      { apiName: 'Phone', label: 'Phone' },
+      { apiName: 'Website', label: 'Website' },
+      { apiName: 'NumberOfEmployees', label: 'Employees' }
+    ]);
+  });
+
+  it('fills a cell per column with old and new value, leaving unwritten cells empty', () => {
+    const [update, create] = buildDryRunTable({ entries, columns }).rows;
+    expect(update.cells.map((cell) => [cell.written, cell.oldValue, cell.newValue, cell.problem])).toEqual([
+      [false, null, null, false],
+      [false, null, null, false],
+      [true, 'granite.com', null, true],
+      [true, null, 'lots', true]
+    ]);
+    expect(update.cells[3].invalid).toBe(true);
+    // A new record has no old value.
+    expect(create.cells[0]).toMatchObject({ written: true, oldValue: null, newValue: 'New Co' });
+    expect(create.cells[2].written).toBe(false);
   });
 });
