@@ -88,6 +88,8 @@ pre { background: var(--code); color: var(--code-text); padding: 14px 16px; bord
 .tool .what { color: var(--muted); margin: 0 0 12px; }
 .tool ol { margin: 0 0 12px; padding-left: 20px; }
 .tool ol li { margin-bottom: 4px; }
+.substeps { margin: 8px 0 0; padding-left: 20px; }
+.substeps li { margin: 4px 0; }
 .tool .note { margin-top: auto; font-size: 14px; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
 .tag { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; border: 1px solid currentColor; }
 .tag.ro { color: var(--ok); } .tag.rw { color: var(--warn); }
@@ -197,6 +199,18 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 cd salesforce-inspector-native
 sf org login web --alias myorg
 sf project deploy start --target-org myorg</code></pre>
+        <p id="translation-workbench"><strong>If Translation Workbench is on in your org</strong>, the deploy fails on the <em>Salesforce_Inspector_Native_Admin</em> permission set: Customize Application depends on Manage Translation. If you see that error:</p>
+        <ol class="substeps">
+          <li>Open <code>main/default/permissionsets/Salesforce_Inspector_Native_Admin.permissionset-meta.xml</code>.</li>
+          <li>Add this block next to the other <code>&lt;userPermissions&gt;</code> entries:
+            <pre><code>&lt;userPermissions&gt;
+    &lt;enabled&gt;true&lt;/enabled&gt;
+    &lt;name&gt;ManageTranslation&lt;/name&gt;
+&lt;/userPermissions&gt;</code></pre>
+          </li>
+          <li>Run the deploy command again.</li>
+        </ol>
+        <p>It isn't in the file by default because orgs without Translation Workbench don't know the permission and reject it.</p>
       </li>
       <li>
         <h3>Give people access</h3>
@@ -210,7 +224,8 @@ sf project deploy start --target-org myorg</code></pre>
         <button class="watch" data-setup-chapter="admin">▶ Watch</button>
         <p>Only needed for people who should change schema or access. Assign the bundled <em>Salesforce Inspector Native Admin</em> permission set as well:</p>
         <pre><code>sf org assign permset --name Salesforce_Inspector_Native_Admin --target-org myorg</code></pre>
-        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration (plus Manage Translation, which Salesforce requires with Customize Application), with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
+        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration, with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
+        <p>In orgs with Translation Workbench on, it also needs Manage Translation; see <a href="#translation-workbench">Deploy the metadata</a>.</p>
       </li>
       <li>
         <h3>Choose which tools appear (optional)</h3>

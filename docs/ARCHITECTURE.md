@@ -435,7 +435,9 @@ to hide.
    | Permissions and Groups | Assign Permission Sets (public groups need Manage Users, which the set doesn't include) |
    | Impact Analysis, Permission Risk | View Setup and Configuration |
 
-   It also includes Manage Translation, which Salesforce requires alongside Customize Application.
+   If Translation Workbench is on, Salesforce also requires Manage Translation alongside Customize
+   Application. Orgs without Translation Workbench reject that permission, so the set leaves it out;
+   add `ManageTranslation` to the set's XML before deploying to an org that has it on.
 
    A user without one of these sees a message naming the missing permission instead of a platform
    error. The other tabs are read-only and need only the base permission set.
@@ -501,5 +503,5 @@ to hide.
 | `InspectorNativeUserComparison` (Apex) | Reads a user's directly-assigned Permission Sets, Permission Set Groups, Public Group membership, and Queue membership (`getUserAssignments`) - for the User Comparison tab. Read-only, no DML. |
 | Custom Tab / Custom Application (`Salesforce_Inspector_Native`) | App Launcher entry point. |
 | Permission Set (`Salesforce_Inspector_Native`) | Grants the app, its tab, all Apex classes, and access to the `InspectorNativeSessionId` Visualforce page - deliberately no object/field permissions, see "Setting it up" above. |
-| Permission Set (`Salesforce_Inspector_Native_Admin`) | Added on top of the base set for admins: Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets, View Setup, and Manage Translation (required by Customize Application). No object or record access. |
+| Permission Set (`Salesforce_Inspector_Native_Admin`) | Added on top of the base set for admins: Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets, View Setup and related permissions (add Manage Translation in orgs with Translation Workbench on). No object or record access. |
 | `inspectorNativeCsvUtils`, `inspectorNativeQueryBridge`, `inspectorNativeRecordEntryUtils`, `inspectorNativeSharedUtils`, `inspectorNativeMapping`, `inspectorNativeFormField` | Supporting bundles for the grid: CSV parsing/mapping, the GraphQL query-to-Promise bridge, column/mutation-building utilities, shared toast/navigation/field-model helpers, the CSV-to-field mapping dialog, and the typed form-field renderer. |
