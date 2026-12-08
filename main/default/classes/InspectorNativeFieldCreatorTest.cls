@@ -290,4 +290,15 @@ private class InspectorNativeFieldCreatorTest {
         System.assertEquals(null, dateMetadata.get('unique'), 'Date does not support unique - should be silently dropped, not sent');
         System.assertEquals(null, dateMetadata.get('externalId'));
     }
+
+    @IsTest
+    static void getExistingFieldApiNamesListsTheObjectsFields() {
+        Test.startTest();
+        List<String> apiNames = InspectorNativeFieldCreator.getExistingFieldApiNames('Account');
+        List<String> unknown = InspectorNativeFieldCreator.getExistingFieldApiNames('Not_An_Object__x');
+        Test.stopTest();
+
+        System.assert(new Set<String>(apiNames).contains('Name'), 'Account has a Name field');
+        System.assertEquals(0, unknown.size(), 'An unknown object has no fields');
+    }
 }

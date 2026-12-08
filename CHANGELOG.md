@@ -9,6 +9,17 @@
   values, fields that would be cleared, renamed records, rows that match several records, empty
   rows. Rows that look fine are collapsed below.
   The dry run can still be downloaded as CSV. Deleting selected rows has its own dry run too.
+- **New: dry runs in FLS Matrix, Permissions and Groups, and Field Creator.** Each now shows a
+  review table before anything is written, with the same layout: changes that need attention first,
+  in red, and the rest collapsed below.
+  - FLS Matrix: "Save" first lists every permission and field-access change, flagging removals,
+    View All / Modify All grants and the object Read access that is added automatically.
+  - Permissions and Groups: "Review Changes" lists each user and permission set or group with the
+    action (assign, change expiration, add to group, already assigned). Assignments that would lose
+    their expiration date, become temporary or expire sooner are flagged.
+  - Field Creator: "Review Fields" lists the fields with their field permissions, flagging API
+    names that already exist, names repeated in the list, fields visible to admins only, and
+    permission sets without object access.
 - **Fixed:** updating existing records from an import wrote every column on the layout, so fields
   not in the file were blanked and Owner was set to the importer. Updates now write only the
   fields the row supplies that actually change. Blank imported cells leave the current value alone

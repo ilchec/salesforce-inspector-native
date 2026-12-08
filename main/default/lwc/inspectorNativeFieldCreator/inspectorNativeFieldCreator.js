@@ -1,7 +1,10 @@
+import getObjectAccess from '@salesforce/apex/InspectorNativeFieldPermissions.getObjectAccess';
 import grantFieldPermissions from '@salesforce/apex/InspectorNativeFieldPermissions.grantFieldPermissions';
+import getExistingFieldApiNames from '@salesforce/apex/InspectorNativeFieldCreator.getExistingFieldApiNames';
 import deployCustomFields from '@salesforce/apex/InspectorNativeFieldCreator.deployCustomFields';
 import getCreatableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getCreatableObjects';
 import InspectorNativeFieldOptions from 'c/inspectorNativeFieldOptions';
+import { buildFieldCreationDryRun, FIELD_CREATION_DRY_RUN_COLUMNS } from 'c/inspectorNativeFieldCreatorUtils';
 import InspectorNativeFieldPermissions from 'c/inspectorNativeFieldPermissions';
 import { LightningElement, wire } from 'lwc';
 
@@ -74,7 +77,10 @@ export default class InspectorNativeFieldCreator extends LightningElement {
   isLoadingObjects = true;
   objectListErrorText;
   isDeploying = false;
+  isReviewing = false;
+  isLoadingReview = false;
   deployErrorText;
+  _dryRunInputs;
 
   _objectOptions = [];
   _selectedObjectApiName;
@@ -108,6 +114,7 @@ export default class InspectorNativeFieldCreator extends LightningElement {
   handleObjectSelect(event) {
     this._selectedObjectApiName = event.detail.value;
     this._deployResults = undefined;
+    this.isReviewing = false;
   }
 
   get fieldTypeOptions() {
@@ -123,7 +130,7 @@ export default class InspectorNativeFieldCreator extends LightningElement {
   }
 
   get isDeployDisabled() {
-    return this.isDeploying || !this._selectedObjectApiName || this._rows.length === 0;
+    return this.isDeploying || this.isLoadingReview || !this._selectedObjectApiName || this._rows.length === 0;
   }
 
   get validationErrors() {
@@ -301,6 +308,8 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     };
   }
 
+  // Deploy shows a dry run first: the object's existing fields and the chosen permission sets'
+  // object access are read, and each field is listed with what it would get (buildFieldCreationDryRun).
   async handleDeployClick() {
     if (this.isDeployDisabled) return;
     const errors = this.validate();
@@ -310,7 +319,71 @@ export default class InspectorNativeFieldCreator extends LightningElement {
       Promise.resolve().then(() => this.template.querySelector('[data-id="validation-errors"]')?.focusBox());
       return;
     }
+    this.isLoadingReview = true;
+    this.deployErrorText = undefined;
+    try {
+      const permissionSetIds = [...new Set(this._rows.flatMap((row) => (row.permissionGrants ?? []).map((grant) => grant.permissionSetId)))];
+      const [existingApiNames, objectAccess] = await Promise.all([
+        getExistingFieldApiNames({ objectApiName: this._selectedObjectApiName }),
+        permissionSetIds.length ? getObjectAccess({ objectApiName: this._selectedObjectApiName, permissionSetIds }) : Promise.resolve([])
+      ]);
+      this._dryRunInputs = { existingApiNames, objectAccess };
+      this.isReviewing = true;
+    } catch (error) {
+      this.deployErrorText = `Reading the object's fields and access failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
+    } finally {
+      this.isLoadingReview = false;
+    }
+  }
 
+  get selectedObjectLabel() {
+    return this._objectOptions.find((option) => option.value === this._selectedObjectApiName)?.label ?? this._selectedObjectApiName;
+  }
+
+  get dryRun() {
+    if (!this._dryRunInputs) return { rows: [], summary: { fields: 0, blocked: 0 } };
+    const typeLabelByValue = new Map(FIELD_TYPE_OPTIONS.map((option) => [option.value, option.label]));
+    return buildFieldCreationDryRun({
+      objectLabel: this.selectedObjectLabel,
+      fields: this._rows.map((row) => ({
+        key: row.key,
+        label: row.label.trim(),
+        apiName: row.apiName.trim(),
+        typeLabel: typeLabelByValue.get(row.fieldType) ?? row.fieldType,
+        isRequired: Boolean(row.isRequired),
+        permissionGrants: row.permissionGrants
+      })),
+      ...this._dryRunInputs
+    });
+  }
+
+  get reviewColumns() {
+    return FIELD_CREATION_DRY_RUN_COLUMNS;
+  }
+
+  get reviewRows() {
+    return this.dryRun.rows;
+  }
+
+  get reviewSummaryItems() {
+    const { fields, blocked } = this.dryRun.summary;
+    const creatable = fields - blocked;
+    const items = [`${creatable} of ${fields} field${fields === 1 ? '' : 's'} will be created on ${this.selectedObjectLabel}`];
+    if (blocked) items.push(`${blocked} can't be created: the API name is taken`);
+    return items;
+  }
+
+  get confirmDeployLabel() {
+    const n = this._rows.length;
+    return `Create ${n} Field${n === 1 ? '' : 's'}`;
+  }
+
+  handleBackFromReview() {
+    this.isReviewing = false;
+  }
+
+  async handleConfirmDeploy() {
+    if (this.isDeploying) return;
     this.isDeploying = true;
     this.deployErrorText = undefined;
     this._deployResults = undefined;
@@ -320,6 +393,7 @@ export default class InspectorNativeFieldCreator extends LightningElement {
       // One result per field, with the platform's error message on failure.
       const results = await deployCustomFields({ fieldSpecsJson: JSON.stringify(fieldSpecs) });
       this._deployResults = await this.applyPermissionGrants(results, rowsBeingDeployed);
+      this.isReviewing = false;
     } catch (error) {
       this.deployErrorText = error?.body?.message ?? error?.message ?? 'Unknown error deploying fields';
     } finally {

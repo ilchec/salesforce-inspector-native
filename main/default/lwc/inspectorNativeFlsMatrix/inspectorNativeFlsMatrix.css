@@ -89,3 +89,8 @@ thead .matrix-field-col {
   font-size: 0.75rem;
   color: var(--lwc-colorTextWeak, #706e6b);
 }
+
+.dry-run-summary {
+  list-style: disc;
+  margin-left: 1.25rem;
+}

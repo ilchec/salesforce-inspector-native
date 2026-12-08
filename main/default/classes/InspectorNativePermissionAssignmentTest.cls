@@ -277,4 +277,52 @@ private class InspectorNativePermissionAssignmentTest {
         System.assertEquals(1, successCount);
         System.assertEquals(1, failureCount);
     }
+
+    @IsTest
+    static void previewAssignmentsReportsActionsWithoutWriting() {
+        PermissionSet newPermissionSet = createTestPermissionSet('Prev1');
+        PermissionSet assignedPermissionSet = createTestPermissionSet('Prev2');
+        Group publicGroup = createTestPublicGroup('Prev1');
+        User user = createTestUser('Prev');
+        Date oldExpiration = Date.today().addDays(10);
+        Date newExpiration = Date.today().addDays(30);
+        insert new PermissionSetAssignment(AssigneeId = user.Id, PermissionSetId = assignedPermissionSet.Id, ExpirationDate = oldExpiration);
+        insert new GroupMember(GroupId = publicGroup.Id, UserOrGroupId = user.Id);
+        Integer assignmentsBefore = [SELECT COUNT() FROM PermissionSetAssignment WHERE AssigneeId = :user.Id];
+
+        Test.startTest();
+        List<InspectorNativePermissionAssignment.AssignmentPreview> previews = InspectorNativePermissionAssignment.previewAssignments(
+            new List<String>{ newPermissionSet.Id, assignedPermissionSet.Id },
+            new List<String>(),
+            new List<String>{ publicGroup.Id },
+            new List<String>{ user.Id },
+            newExpiration
+        );
+        Test.stopTest();
+
+        Map<String, InspectorNativePermissionAssignment.AssignmentPreview> previewByTarget = new Map<String, InspectorNativePermissionAssignment.AssignmentPreview>();
+        for (InspectorNativePermissionAssignment.AssignmentPreview preview : previews) {
+            previewByTarget.put(preview.targetLabel, preview);
+        }
+        System.assertEquals(3, previews.size(), 'One preview per user and item');
+        System.assertEquals('assign', previewByTarget.get(newPermissionSet.Label).action);
+        InspectorNativePermissionAssignment.AssignmentPreview updated = previewByTarget.get(assignedPermissionSet.Label);
+        System.assertEquals('updateExpiration', updated.action);
+        System.assertEquals(oldExpiration, updated.currentExpirationDate);
+        System.assertEquals(newExpiration, updated.newExpirationDate);
+        System.assertEquals('alreadyMember', previewByTarget.get(publicGroup.Name).action);
+        System.assertEquals(
+            assignmentsBefore,
+            [SELECT COUNT() FROM PermissionSetAssignment WHERE AssigneeId = :user.Id],
+            'The preview writes nothing'
+        );
+    }
+
+    @IsTest
+    static void previewAssignmentsReturnsEmptyWithoutUsers() {
+        System.assertEquals(
+            0,
+            InspectorNativePermissionAssignment.previewAssignments(new List<String>(), new List<String>(), new List<String>(), new List<String>(), null).size()
+        );
+    }
 }

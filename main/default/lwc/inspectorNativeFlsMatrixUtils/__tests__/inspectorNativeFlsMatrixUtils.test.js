@@ -1,6 +1,7 @@
 import {
   buildDirtyGrantList,
   buildDirtyObjectPermissionGrantList,
+  buildFlsDryRun,
   buildGrantKey,
   buildGrantStateMap,
   buildMatrixRows,
@@ -181,5 +182,70 @@ describe('buildDirtyObjectPermissionGrantList', () => {
 
   it('returns an empty array for an empty map', () => {
     expect(buildDirtyObjectPermissionGrantList(new Map())).toEqual([]);
+  });
+});
+
+describe('buildFlsDryRun', () => {
+  const base = {
+    objectLabel: 'Account',
+    fields: [
+      { apiName: 'Phone', label: 'Phone' },
+      { apiName: 'Rating', label: 'Rating' }
+    ],
+    permissionSets: [
+      { id: 'PS_A', label: 'Alpha' },
+      { id: 'PS_B', label: 'Beta' }
+    ],
+    existingGrants: [{ fieldApiName: 'Rating', permissionSetId: 'PS_B', readAccess: true, editAccess: true }],
+    existingObjectPermissions: [{ permissionSetId: 'PS_B', readAccess: true, editAccess: true }]
+  };
+  const cellOf = (row, key) => row.cells.find((cell) => cell.key === key);
+
+  it('lists a field grant and the object Read it adds automatically', () => {
+    const { rows, summary } = buildFlsDryRun({
+      ...base,
+      dirtyGrants: new Map([['Phone::PS_A', { readAccess: true, editAccess: false }]]),
+      dirtyObjectPermissions: new Map()
+    });
+    expect(summary).toEqual({ fieldChanges: 1, objectChanges: 0, addedObjectReads: 1, removals: 0 });
+    const [objectRow, fieldRow] = rows;
+    expect(cellOf(objectRow, 'target').value).toBe('Account (object access)');
+    expect(cellOf(objectRow, 'readAccess')).toMatchObject({ oldValue: 'No', newValue: 'Yes', problem: false });
+    expect(objectRow.issues[0]).toMatch(/Added automatically/);
+    expect(fieldRow.issues).toEqual([]);
+    expect(cellOf(fieldRow, 'readAccess')).toMatchObject({ oldValue: 'No', newValue: 'Yes', problem: false });
+    expect(cellOf(fieldRow, 'editAccess')).toEqual({ key: 'editAccess', value: 'No' });
+  });
+
+  it('flags removed access in red, and adds no object Read for a revoke', () => {
+    const { rows, summary } = buildFlsDryRun({
+      ...base,
+      dirtyGrants: new Map([['Rating::PS_B', { readAccess: true, editAccess: false }]]),
+      dirtyObjectPermissions: new Map()
+    });
+    expect(summary.removals).toBe(1);
+    expect(summary.addedObjectReads).toBe(0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].issues).toEqual(['Makes Rating read-only.']);
+    expect(cellOf(rows[0], 'editAccess')).toMatchObject({ oldValue: 'Yes', newValue: 'No', problem: true });
+  });
+
+  it('flags View All and a field grant that conflicts with removing object Read', () => {
+    const { rows } = buildFlsDryRun({
+      ...base,
+      dirtyGrants: new Map([['Phone::PS_B', { readAccess: true, editAccess: false }]]),
+      dirtyObjectPermissions: new Map([
+        ['PS_B', { ...defaultObjectPermissionState() }],
+        ['PS_A', { ...defaultObjectPermissionState(), readAccess: true, viewAllAccess: true }]
+      ])
+    });
+    const alpha = rows.find((row) => row.key === 'object-PS_A');
+    expect(alpha.issues).toEqual(['Grants View All: every Account record, regardless of sharing.']);
+    expect(cellOf(alpha, 'viewAllAccess').problem).toBe(true);
+    const betaObject = rows.find((row) => row.key === 'object-PS_B');
+    expect(betaObject.issues).toEqual(['Removes Read, Edit on Account.']);
+    const betaField = rows.find((row) => row.key === 'field-Phone::PS_B');
+    expect(betaField.issues[0]).toMatch(/removes Read on Account/);
+    expect(cellOf(betaField, 'readAccess').problem).toBe(true);
   });
 });

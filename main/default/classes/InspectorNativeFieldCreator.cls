@@ -22,6 +22,25 @@ public with sharing class InspectorNativeFieldCreator {
         public String message;
     }
 
+    /**
+     * API names of every field on an object, so the dry run can flag new fields whose name is
+     * taken (creating them would fail).
+     * @param objectApiName The object the new fields go on
+     * @return Field API names; empty for an unknown object
+     */
+    @AuraEnabled
+    public static List<String> getExistingFieldApiNames(String objectApiName) {
+        List<String> apiNames = new List<String>();
+        Schema.SObjectType objectType = String.isBlank(objectApiName) ? null : Schema.getGlobalDescribe().get(objectApiName);
+        if (objectType == null) {
+            return apiNames;
+        }
+        for (Schema.SObjectField field : objectType.getDescribe().fields.getMap().values()) {
+            apiNames.add(field.getDescribe().getName());
+        }
+        return apiNames;
+    }
+
     @AuraEnabled
     public static List<FieldDeployResult> deployCustomFields(String fieldSpecsJson) {
         InspectorNativeAccess.require('ModifyMetadata', 'Creating fields');

@@ -1,6 +1,8 @@
 import getAssignableItems from '@salesforce/apex/InspectorNativePermissionAssignment.getAssignableItems';
 import searchUsers from '@salesforce/apex/InspectorNativePermissionAssignment.searchUsers';
 import assignPermissions from '@salesforce/apex/InspectorNativePermissionAssignment.assignPermissions';
+import previewAssignments from '@salesforce/apex/InspectorNativePermissionAssignment.previewAssignments';
+import { ASSIGNMENT_DRY_RUN_COLUMNS, buildAssignmentDryRun } from 'c/inspectorNativePermissionsGroupsUtils';
 import { LightningElement, wire } from 'lwc';
 
 const TYPE_FILTER_OPTIONS = [
@@ -30,7 +32,7 @@ const MIN_USER_SEARCH_LENGTH = 2;
 export default class InspectorNativePermissionsGroups extends LightningElement {
   isLoadingItems = true;
   itemListErrorText;
-  step = 'select-items'; // 'select-items' | 'select-users' | 'results'
+  step = 'select-items'; // 'select-items' | 'select-users' | 'review' | 'results'
 
   itemSearchText = '';
   itemTypeFilter = '';
@@ -39,7 +41,9 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
   userSearchErrorText;
   expirationDate;
   isAssigning = false;
+  isLoadingReview = false;
   assignErrorText;
+  _previews = [];
 
   _items = [];
   _selectedItemsById = new Map();
@@ -68,6 +72,10 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
 
   get isSelectUsersStep() {
     return this.step === 'select-users';
+  }
+
+  get isReviewStep() {
+    return this.step === 'review';
   }
 
   get isResultsStep() {
@@ -228,24 +236,83 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
     return this.isAssigning || !this.hasSelectedUsers;
   }
 
-  async handleAssignClick() {
+  assignmentArguments() {
+    return {
+      permissionSetIds: this.selectedItems.filter((item) => item.type === 'PermissionSet').map((item) => item.id),
+      permissionSetGroupIds: this.selectedItems.filter((item) => item.type === 'PermissionSetGroup').map((item) => item.id),
+      publicGroupIds: this.selectedItems.filter((item) => item.type === 'PublicGroup').map((item) => item.id),
+      userIds: Array.from(this._selectedUsersById.keys()),
+      expirationDate: this.needsExpirationDate && this.expirationDate ? this.expirationDate : null
+    };
+  }
+
+  // The dry run: reads the existing assignments and lists what Assign would do, before writing.
+  async handleReviewClick() {
     if (this.isAssignDisabled) {
+      return;
+    }
+    this.isLoadingReview = true;
+    this.assignErrorText = undefined;
+    try {
+      this._previews = await previewAssignments(this.assignmentArguments());
+      this.step = 'review';
+    } catch (error) {
+      this.assignErrorText = error?.body?.message ?? error?.message ?? 'Unknown error reading the current assignments';
+    } finally {
+      this.isLoadingReview = false;
+    }
+  }
+
+  get isReviewDisabled() {
+    return this.isAssignDisabled || this.isLoadingReview;
+  }
+
+  get dryRun() {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return buildAssignmentDryRun(this._previews, today);
+  }
+
+  get reviewColumns() {
+    return ASSIGNMENT_DRY_RUN_COLUMNS;
+  }
+
+  get reviewRows() {
+    return this.dryRun.rows;
+  }
+
+  get reviewSummaryItems() {
+    const { assigns, groupAdds, expirationChanges, unchanged } = this.dryRun.summary;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const items = [];
+    if (assigns) items.push(`${plural(assigns, 'new assignment')}`);
+    if (groupAdds) items.push(`${plural(groupAdds, 'new group membership')}`);
+    if (expirationChanges) items.push(`${plural(expirationChanges, 'expiration date')} changed on existing assignments`);
+    if (unchanged) items.push(`${unchanged} already in place, nothing to do`);
+    return items;
+  }
+
+  get changeCount() {
+    const { assigns, groupAdds, expirationChanges } = this.dryRun.summary;
+    return assigns + groupAdds + expirationChanges;
+  }
+
+  get confirmAssignLabel() {
+    return `Apply ${this.changeCount} Change${this.changeCount === 1 ? '' : 's'}`;
+  }
+
+  get isConfirmAssignDisabled() {
+    return this.isAssigning || this.changeCount === 0;
+  }
+
+  async handleAssignClick() {
+    if (this.isConfirmAssignDisabled) {
       return;
     }
     this.isAssigning = true;
     this.assignErrorText = undefined;
-    const permissionSetIds = this.selectedItems.filter((item) => item.type === 'PermissionSet').map((item) => item.id);
-    const permissionSetGroupIds = this.selectedItems.filter((item) => item.type === 'PermissionSetGroup').map((item) => item.id);
-    const publicGroupIds = this.selectedItems.filter((item) => item.type === 'PublicGroup').map((item) => item.id);
-    const userIds = Array.from(this._selectedUsersById.keys());
     try {
-      this._assignmentResults = await assignPermissions({
-        permissionSetIds,
-        permissionSetGroupIds,
-        publicGroupIds,
-        userIds,
-        expirationDate: this.needsExpirationDate && this.expirationDate ? this.expirationDate : null
-      });
+      this._assignmentResults = await assignPermissions(this.assignmentArguments());
       this.step = 'results';
     } catch (error) {
       this.assignErrorText = error?.body?.message ?? error?.message ?? 'Unknown error assigning permissions';
@@ -279,5 +346,6 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
     this.itemTypeFilter = '';
     this.expirationDate = undefined;
     this._assignmentResults = undefined;
+    this._previews = [];
   }
 }

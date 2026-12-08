@@ -6,6 +6,8 @@ import { refreshApex } from '@salesforce/apex';
 import {
   buildDirtyGrantList,
   buildDirtyObjectPermissionGrantList,
+  buildFlsDryRun,
+  FLS_DRY_RUN_COLUMNS,
   buildGrantKey,
   buildGrantStateMap,
   buildMatrixRows,
@@ -30,6 +32,8 @@ import { LightningElement, wire } from 'lwc';
 export default class InspectorNativeFlsMatrix extends LightningElement {
   isLoadingObjects = true;
   isSaving = false;
+  isReviewing = false;
+  isLoadingReview = false;
   errorText;
 
   _objectOptions = [];
@@ -203,6 +207,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
   handleObjectSelect(event) {
     this._selectedObjectApiName = event.detail.value;
     this._matrixResult = undefined;
+    this.isReviewing = false;
     this._dirtyStateByKey = new Map();
     this._objectPermissionDirtyByPermissionSetId = new Map();
     this._visiblePermissionSetIds = undefined;
@@ -275,8 +280,95 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     this._objectPermissionDirtyByPermissionSetId = new Map();
   }
 
+  // Save shows a dry run first: the matrix is read again, edits that now match the saved state are
+  // dropped, and what's left is listed (buildFlsDryRun) for the user to confirm.
   async handleSaveClick() {
     if (this.isSaveDisabled) return;
+    this.isReviewing = true;
+    this.isLoadingReview = true;
+    this.errorText = undefined;
+    try {
+      await refreshApex(this._wiredMatrix);
+      this.dropEditsMatchingSavedState();
+    } catch (error) {
+      this.errorText = `Reading the current permissions failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
+      this.isReviewing = false;
+    } finally {
+      this.isLoadingReview = false;
+    }
+  }
+
+  dropEditsMatchingSavedState() {
+    const grantStateByKey = buildGrantStateMap(this._matrixResult.existingGrants);
+    const dirty = new Map(this._dirtyStateByKey);
+    dirty.forEach((state, key) => {
+      const saved = grantStateByKey.get(key) ?? { readAccess: false, editAccess: false };
+      if (saved.readAccess === state.readAccess && saved.editAccess === state.editAccess) dirty.delete(key);
+    });
+    this._dirtyStateByKey = dirty;
+    const objectStateById = buildObjectPermissionStateMap(this._matrixResult.existingObjectPermissions);
+    const dirtyObject = new Map(this._objectPermissionDirtyByPermissionSetId);
+    dirtyObject.forEach((state, permissionSetId) => {
+      if (isSameObjectPermissionState(state, objectStateById.get(permissionSetId) ?? defaultObjectPermissionState())) dirtyObject.delete(permissionSetId);
+    });
+    this._objectPermissionDirtyByPermissionSetId = dirtyObject;
+  }
+
+  get selectedObjectLabel() {
+    return this._objectOptions.find((option) => option.value === this._selectedObjectApiName)?.label ?? this._selectedObjectApiName;
+  }
+
+  get dryRun() {
+    if (!this._matrixResult) return { rows: [], summary: { fieldChanges: 0, objectChanges: 0, addedObjectReads: 0, removals: 0 } };
+    return buildFlsDryRun({
+      objectLabel: this.selectedObjectLabel,
+      fields: this._matrixResult.fields,
+      permissionSets: this._matrixResult.permissionSets,
+      existingGrants: this._matrixResult.existingGrants,
+      existingObjectPermissions: this._matrixResult.existingObjectPermissions,
+      dirtyGrants: this._dirtyStateByKey,
+      dirtyObjectPermissions: this._objectPermissionDirtyByPermissionSetId
+    });
+  }
+
+  get reviewColumns() {
+    return FLS_DRY_RUN_COLUMNS;
+  }
+
+  get reviewRows() {
+    return this.dryRun.rows;
+  }
+
+  get hasReviewRows() {
+    return this.dryRun.rows.length > 0;
+  }
+
+  get reviewSummaryItems() {
+    const { fieldChanges, objectChanges, addedObjectReads, removals } = this.dryRun.summary;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const items = [];
+    if (fieldChanges) items.push(`${plural(fieldChanges, 'field access change')}`);
+    if (objectChanges) items.push(`${plural(objectChanges, 'object access change')}`);
+    if (addedObjectReads) items.push(`${plural(addedObjectReads, 'object Read')} added automatically`);
+    if (removals) items.push(`${plural(removals, 'permission')} removed`);
+    return items.length ? items : ['Nothing to save: the permissions already match your edits.'];
+  }
+
+  get confirmSaveLabel() {
+    const n = this.dirtyCount;
+    return `Save ${n} Change${n === 1 ? '' : 's'}`;
+  }
+
+  get isConfirmSaveDisabled() {
+    return this.isSaving || this.isLoadingReview || this.dirtyCount === 0;
+  }
+
+  handleBackFromReview() {
+    this.isReviewing = false;
+  }
+
+  async handleConfirmSave() {
+    if (this.isConfirmSaveDisabled) return;
     const grants = buildDirtyGrantList(this._dirtyStateByKey);
     const objectGrants = buildDirtyObjectPermissionGrantList(this._objectPermissionDirtyByPermissionSetId);
     const grantsJson = JSON.stringify(grants);
@@ -291,6 +383,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
       this._dirtyStateByKey = new Map();
       this._objectPermissionDirtyByPermissionSetId = new Map();
       await refreshApex(this._wiredMatrix);
+      this.isReviewing = false;
       showToast(this, 'Success', 'Object and field permissions saved', 'success');
     } catch (error) {
       this.errorText = `Saving the permissions failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;

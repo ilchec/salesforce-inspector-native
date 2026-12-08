@@ -121,32 +121,156 @@ public with sharing class InspectorNativePermissionAssignment {
             InspectorNativeAccess.require('AssignPermissionSets', 'Assigning permission sets');
         }
 
-        Map<Id, String> labelByTargetId = new Map<Id, String>();
-        if (!permissionSetIdSet.isEmpty()) {
-            for (PermissionSet permissionSet : [SELECT Id, Label FROM PermissionSet WHERE Id IN :permissionSetIdSet]) {
-                labelByTargetId.put(permissionSet.Id, permissionSet.Label);
-            }
-        }
-        if (!permissionSetGroupIdSet.isEmpty()) {
-            for (PermissionSetGroup permissionSetGroup : [SELECT Id, MasterLabel FROM PermissionSetGroup WHERE Id IN :permissionSetGroupIdSet]) {
-                labelByTargetId.put(permissionSetGroup.Id, permissionSetGroup.MasterLabel);
-            }
-        }
-        if (!publicGroupIdSet.isEmpty()) {
-            for (Group publicGroup : [SELECT Id, Name FROM Group WHERE Id IN :publicGroupIdSet]) {
-                labelByTargetId.put(publicGroup.Id, publicGroup.Name);
-            }
-        }
-        Map<Id, String> labelByUserId = new Map<Id, String>();
-        for (User user : [SELECT Id, Name FROM User WHERE Id IN :userIds]) {
-            labelByUserId.put(user.Id, user.Name);
-        }
+        Map<Id, String> labelByTargetId = loadTargetLabels(permissionSetIdSet, permissionSetGroupIdSet, publicGroupIdSet);
+        Map<Id, String> labelByUserId = loadUserLabels(userIds);
 
         results.addAll(
             assignPermissionSetsAndGroups(permissionSetIdSet, permissionSetGroupIdSet, userIds, expirationDate, labelByTargetId, labelByUserId)
         );
         results.addAll(assignPublicGroups(publicGroupIdSet, userIds, labelByTargetId, labelByUserId));
         return results;
+    }
+
+    /**
+     * One row per user and item of a preview: what assignPermissions would do with it.
+     * action is 'assign', 'updateExpiration' or 'unchanged' for permission sets and groups, and
+     * 'addToGroup' or 'alreadyMember' for public groups.
+     */
+    public class AssignmentPreview {
+        @AuraEnabled
+        public String userLabel;
+        @AuraEnabled
+        public String targetLabel;
+        @AuraEnabled
+        public String targetType;
+        @AuraEnabled
+        public String action;
+        @AuraEnabled
+        public Date currentExpirationDate;
+        @AuraEnabled
+        public Date newExpirationDate;
+    }
+
+    /**
+     * The dry run of assignPermissions: reads the existing assignments and memberships and says,
+     * per user and item, what assigning would do. Writes nothing.
+     * @param permissionSetIds Permission sets to assign
+     * @param permissionSetGroupIds Permission set groups to assign
+     * @param publicGroupIds Public groups to add the users to
+     * @param userIds Users to assign to
+     * @param expirationDate Expiration date for permission set and group assignments, or null
+     * @return One preview per user and item, users in the given order
+     */
+    @AuraEnabled
+    public static List<AssignmentPreview> previewAssignments(
+        List<String> permissionSetIds,
+        List<String> permissionSetGroupIds,
+        List<String> publicGroupIds,
+        List<String> userIds,
+        Date expirationDate
+    ) {
+        List<AssignmentPreview> previews = new List<AssignmentPreview>();
+        if (userIds == null || userIds.isEmpty()) {
+            return previews;
+        }
+        Set<Id> permissionSetIdSet = toIdSet(permissionSetIds);
+        Set<Id> permissionSetGroupIdSet = toIdSet(permissionSetGroupIds);
+        Set<Id> publicGroupIdSet = toIdSet(publicGroupIds);
+        Map<Id, String> labelByTargetId = loadTargetLabels(permissionSetIdSet, permissionSetGroupIdSet, publicGroupIdSet);
+        Map<Id, String> labelByUserId = loadUserLabels(userIds);
+
+        Map<String, PermissionSetAssignment> existingByKey = new Map<String, PermissionSetAssignment>();
+        if (!permissionSetIdSet.isEmpty() || !permissionSetGroupIdSet.isEmpty()) {
+            for (PermissionSetAssignment assignment : [
+                SELECT AssigneeId, PermissionSetId, PermissionSetGroupId, ExpirationDate
+                FROM PermissionSetAssignment
+                WHERE AssigneeId IN :userIds AND (PermissionSetId IN :permissionSetIdSet OR PermissionSetGroupId IN :permissionSetGroupIdSet)
+            ]) {
+                Id targetId = assignment.PermissionSetGroupId != null ? assignment.PermissionSetGroupId : assignment.PermissionSetId;
+                existingByKey.put(assignmentKey(assignment.AssigneeId, targetId), assignment);
+            }
+        }
+        Set<String> existingMemberKeys = new Set<String>();
+        if (!publicGroupIdSet.isEmpty()) {
+            for (GroupMember member : [SELECT GroupId, UserOrGroupId FROM GroupMember WHERE GroupId IN :publicGroupIdSet AND UserOrGroupId IN :userIds]) {
+                existingMemberKeys.add(assignmentKey(member.UserOrGroupId, member.GroupId));
+            }
+        }
+
+        for (String userIdStr : userIds) {
+            Id userId = Id.valueOf(userIdStr);
+            for (Id targetId : permissionSetIdSet) {
+                previews.add(previewPermissionAssignment(userId, targetId, 'PermissionSet', expirationDate, existingByKey, labelByTargetId, labelByUserId));
+            }
+            for (Id targetId : permissionSetGroupIdSet) {
+                previews.add(previewPermissionAssignment(userId, targetId, 'PermissionSetGroup', expirationDate, existingByKey, labelByTargetId, labelByUserId));
+            }
+            for (Id groupId : publicGroupIdSet) {
+                AssignmentPreview preview = basePreview(userId, groupId, 'PublicGroup', labelByTargetId, labelByUserId);
+                preview.action = existingMemberKeys.contains(assignmentKey(userId, groupId)) ? 'alreadyMember' : 'addToGroup';
+                previews.add(preview);
+            }
+        }
+        return previews;
+    }
+
+    // Mirrors bucketPermissionAssignment: new, expiration date changed, or already in place.
+    private static AssignmentPreview previewPermissionAssignment(
+        Id userId,
+        Id targetId,
+        String targetType,
+        Date expirationDate,
+        Map<String, PermissionSetAssignment> existingByKey,
+        Map<Id, String> labelByTargetId,
+        Map<Id, String> labelByUserId
+    ) {
+        AssignmentPreview preview = basePreview(userId, targetId, targetType, labelByTargetId, labelByUserId);
+        PermissionSetAssignment existing = existingByKey.get(assignmentKey(userId, targetId));
+        preview.newExpirationDate = expirationDate;
+        if (existing == null) {
+            preview.action = 'assign';
+        } else {
+            // ExpirationDate is a Datetime at midnight GMT; the UI works in dates.
+            preview.currentExpirationDate = existing.ExpirationDate?.dateGmt();
+            preview.action = existing.ExpirationDate != expirationDate ? 'updateExpiration' : 'unchanged';
+        }
+        return preview;
+    }
+
+    private static AssignmentPreview basePreview(Id userId, Id targetId, String targetType, Map<Id, String> labelByTargetId, Map<Id, String> labelByUserId) {
+        AssignmentPreview preview = new AssignmentPreview();
+        preview.userLabel = labelByUserId.get(userId);
+        preview.targetLabel = labelByTargetId.get(targetId);
+        preview.targetType = targetType;
+        return preview;
+    }
+
+    private static Map<Id, String> loadTargetLabels(Set<Id> permissionSetIds, Set<Id> permissionSetGroupIds, Set<Id> publicGroupIds) {
+        Map<Id, String> labelByTargetId = new Map<Id, String>();
+        if (!permissionSetIds.isEmpty()) {
+            for (PermissionSet permissionSet : [SELECT Id, Label FROM PermissionSet WHERE Id IN :permissionSetIds]) {
+                labelByTargetId.put(permissionSet.Id, permissionSet.Label);
+            }
+        }
+        if (!permissionSetGroupIds.isEmpty()) {
+            for (PermissionSetGroup permissionSetGroup : [SELECT Id, MasterLabel FROM PermissionSetGroup WHERE Id IN :permissionSetGroupIds]) {
+                labelByTargetId.put(permissionSetGroup.Id, permissionSetGroup.MasterLabel);
+            }
+        }
+        if (!publicGroupIds.isEmpty()) {
+            for (Group publicGroup : [SELECT Id, Name FROM Group WHERE Id IN :publicGroupIds]) {
+                labelByTargetId.put(publicGroup.Id, publicGroup.Name);
+            }
+        }
+        return labelByTargetId;
+    }
+
+    private static Map<Id, String> loadUserLabels(List<String> userIds) {
+        Map<Id, String> labelByUserId = new Map<Id, String>();
+        for (User user : [SELECT Id, Name FROM User WHERE Id IN :userIds]) {
+            labelByUserId.put(user.Id, user.Name);
+        }
+        return labelByUserId;
     }
 
     private static List<AssignmentResult> assignPermissionSetsAndGroups(

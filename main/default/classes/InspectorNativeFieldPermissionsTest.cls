@@ -103,4 +103,28 @@ private class InspectorNativeFieldPermissionsTest {
         }
         System.assert(threw, 'A grant with no permission set Id must fail loudly');
     }
+
+    @IsTest
+    static void getObjectAccessReportsReadAndEditPerPermissionSet() {
+        PermissionSet withRead = new PermissionSet(Name = 'Test_Obj_Access_Read', Label = 'Test Obj Access Read');
+        PermissionSet withNothing = new PermissionSet(Name = 'Test_Obj_Access_None', Label = 'Test Obj Access None');
+        insert new List<PermissionSet>{ withRead, withNothing };
+        insert new ObjectPermissions(ParentId = withRead.Id, SobjectType = 'Opportunity', PermissionsRead = true);
+
+        Test.startTest();
+        List<InspectorNativeFieldPermissions.ObjectAccess> accessList = InspectorNativeFieldPermissions.getObjectAccess(
+            'Opportunity',
+            new List<String>{ withRead.Id, withNothing.Id }
+        );
+        Test.stopTest();
+
+        Map<String, InspectorNativeFieldPermissions.ObjectAccess> accessById = new Map<String, InspectorNativeFieldPermissions.ObjectAccess>();
+        for (InspectorNativeFieldPermissions.ObjectAccess access : accessList) {
+            accessById.put(access.permissionSetId, access);
+        }
+        System.assertEquals(true, accessById.get(withRead.Id).readAccess);
+        System.assertEquals(false, accessById.get(withRead.Id).editAccess);
+        System.assertEquals(false, accessById.get(withNothing.Id).readAccess);
+        System.assertEquals(0, InspectorNativeFieldPermissions.getObjectAccess('Opportunity', new List<String>()).size());
+    }
 }

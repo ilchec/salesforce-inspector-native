@@ -165,3 +165,132 @@ export function buildDirtyObjectPermissionGrantList(dirtyByPermissionSetId) {
   });
   return grants;
 }
+
+const OBJECT_PERMISSION_FIELDS = [
+  ['readAccess', 'Read'],
+  ['createAccess', 'Create'],
+  ['editAccess', 'Edit'],
+  ['deleteAccess', 'Delete'],
+  ['viewAllAccess', 'View All'],
+  ['modifyAllAccess', 'Modify All']
+];
+
+/** Columns of the FLS dry run table (inspectorNativeChangeReview). */
+export const FLS_DRY_RUN_COLUMNS = [
+  { key: 'permissionSet', label: 'Permission set' },
+  { key: 'target', label: 'Field' },
+  ...OBJECT_PERMISSION_FIELDS.map(([key, label]) => ({ key, label }))
+];
+
+const yesNo = (value) => (value ? 'Yes' : 'No');
+
+/**
+ * What saving the matrix would change, as rows for the dry run table: one per changed field access
+ * (field and permission set), one per changed object access, and one per object Read the save adds
+ * on its own (ensureObjectReadForFieldGrants: a permission set gaining field access needs Read on
+ * the object). Problems: access being removed, View All or Modify All being granted, and field
+ * access granted while the same save removes object Read.
+ * @returns {{ rows: Array, summary: { fieldChanges, objectChanges, addedObjectReads, removals } }}
+ */
+export function buildFlsDryRun({ objectLabel, fields, permissionSets, existingGrants, existingObjectPermissions, dirtyGrants, dirtyObjectPermissions }) {
+  const labelByFieldApiName = new Map((fields ?? []).map((field) => [field.apiName, field.label]));
+  const labelByPermissionSetId = new Map((permissionSets ?? []).map((permissionSet) => [permissionSet.id, permissionSet.label]));
+  const grantStateByKey = buildGrantStateMap(existingGrants);
+  const objectStateById = buildObjectPermissionStateMap(existingObjectPermissions);
+  const objectTarget = `${objectLabel} (object access)`;
+  const rows = [];
+  let removals = 0;
+
+  const objectRow = (permissionSetId, before, after, issues) => {
+    const cells = OBJECT_PERMISSION_FIELDS.map(([key]) => {
+      const removed = before[key] && !after[key];
+      const broadGrant = (key === 'viewAllAccess' || key === 'modifyAllAccess') && after[key] && !before[key];
+      if (removed) removals += 1;
+      return before[key] === after[key]
+        ? { key, value: yesNo(after[key]) }
+        : { key, oldValue: yesNo(before[key]), newValue: yesNo(after[key]), problem: removed || broadGrant };
+    });
+    return {
+      key: `object-${permissionSetId}`,
+      sortKey: `${labelByPermissionSetId.get(permissionSetId) ?? permissionSetId}\u0000`,
+      issues,
+      cells: [
+        { key: 'permissionSet', value: labelByPermissionSetId.get(permissionSetId) ?? permissionSetId },
+        { key: 'target', value: objectTarget },
+        ...cells
+      ]
+    };
+  };
+
+  // Object Read after the save, per permission set, before the automatic grants.
+  const objectReadAfter = (permissionSetId) =>
+    (dirtyObjectPermissions.get(permissionSetId) ?? objectStateById.get(permissionSetId) ?? defaultObjectPermissionState()).readAccess;
+
+  dirtyObjectPermissions.forEach((after, permissionSetId) => {
+    const before = objectStateById.get(permissionSetId) ?? defaultObjectPermissionState();
+    const issues = [];
+    const removed = OBJECT_PERMISSION_FIELDS.filter(([key]) => before[key] && !after[key]).map(([, label]) => label);
+    if (removed.length) issues.push(`Removes ${removed.join(', ')} on ${objectLabel}.`);
+    if ((after.viewAllAccess && !before.viewAllAccess) || (after.modifyAllAccess && !before.modifyAllAccess)) {
+      issues.push(`Grants ${after.modifyAllAccess && !before.modifyAllAccess ? 'Modify All' : 'View All'}: every ${objectLabel} record, regardless of sharing.`);
+    }
+    rows.push(objectRow(permissionSetId, before, after, issues));
+  });
+
+  const gainingFieldAccess = new Set();
+  dirtyGrants.forEach((after, key) => {
+    const [fieldApiName, permissionSetId] = key.split('::');
+    const before = grantStateByKey.get(key) ?? { readAccess: false, editAccess: false };
+    const fieldLabel = labelByFieldApiName.get(fieldApiName) ?? fieldApiName;
+    const issues = [];
+    const gains = (after.readAccess && !before.readAccess) || (after.editAccess && !before.editAccess);
+    if (after.readAccess || after.editAccess) gainingFieldAccess.add(permissionSetId);
+    const readRemoved = before.readAccess && !after.readAccess;
+    const editRemoved = before.editAccess && !after.editAccess;
+    if (readRemoved) issues.push(`Removes access to ${fieldLabel}.`);
+    else if (editRemoved) issues.push(`Makes ${fieldLabel} read-only.`);
+    const conflictsWithObjectRead = gains && dirtyObjectPermissions.has(permissionSetId) && !objectReadAfter(permissionSetId);
+    if (conflictsWithObjectRead) issues.push(`Grants field access while this save removes Read on ${objectLabel}, so the field can't be used.`);
+    if (readRemoved) removals += 1;
+    if (editRemoved) removals += 1;
+    const cell = (cellKey, removedFlag) =>
+      before[cellKey] === after[cellKey]
+        ? { key: cellKey, value: yesNo(after[cellKey]) }
+        : { key: cellKey, oldValue: yesNo(before[cellKey]), newValue: yesNo(after[cellKey]), problem: removedFlag || conflictsWithObjectRead };
+    rows.push({
+      key: `field-${key}`,
+      sortKey: `${labelByPermissionSetId.get(permissionSetId) ?? permissionSetId}\u0001${fieldLabel}`,
+      issues,
+      cells: [
+        { key: 'permissionSet', value: labelByPermissionSetId.get(permissionSetId) ?? permissionSetId },
+        { key: 'target', value: fieldLabel },
+        cell('readAccess', readRemoved),
+        cell('editAccess', editRemoved),
+        { key: 'createAccess' },
+        { key: 'deleteAccess' },
+        { key: 'viewAllAccess' },
+        { key: 'modifyAllAccess' }
+      ]
+    });
+  });
+
+  // The automatic object Read, for permission sets gaining field access without it.
+  let addedObjectReads = 0;
+  gainingFieldAccess.forEach((permissionSetId) => {
+    if (dirtyObjectPermissions.has(permissionSetId)) return;
+    const before = objectStateById.get(permissionSetId) ?? defaultObjectPermissionState();
+    if (before.readAccess) return;
+    addedObjectReads += 1;
+    rows.push(
+      objectRow(permissionSetId, before, { ...before, readAccess: true }, [
+        `Added automatically: field access needs Read on ${objectLabel}, so this permission set can also see ${objectLabel} records it has access to.`
+      ])
+    );
+  });
+
+  rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  return {
+    rows: rows.map(({ sortKey, ...row }) => row),
+    summary: { fieldChanges: dirtyGrants.size, objectChanges: dirtyObjectPermissions.size, addedObjectReads, removals }
+  };
+}

@@ -137,7 +137,28 @@
 
       <div class="slds-m-top_large deploy-button-row">
         <lightning-button label="Back" onclick={handleBackToItems} disabled={isAssigning}></lightning-button>
-        <lightning-button variant="brand" label="Assign" onclick={handleAssignClick} disabled={isAssignDisabled}></lightning-button>
+        <lightning-button variant="brand" label="Review Changes" onclick={handleReviewClick} disabled={isReviewDisabled}></lightning-button>
+        <lightning-spinner lwc:if={isLoadingReview} alternative-text="Reading current assignments" size="small" class="deploy-spinner"></lightning-spinner>
+      </div>
+    </template>
+
+    <template lwc:if={isReviewStep}>
+      <h3 class="slds-text-heading_small">Dry run: what Assign will do</h3>
+      <p class="slds-text-body_small slds-text-color_weak">Nothing has been assigned yet. The users' current assignments were read to show what would change.</p>
+      <ul class="dry-run-summary slds-m-top_x-small">
+        <template for:each={reviewSummaryItems} for:item="item">
+          <li key={item}>{item}</li>
+        </template>
+      </ul>
+      <c-inspector-native-change-review columns={reviewColumns} rows={reviewRows} issues-after="2" noun="assignment"></c-inspector-native-change-review>
+
+      <div lwc:if={assignErrorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
+        <span>{assignErrorText}</span>
+      </div>
+
+      <div class="slds-m-top_large deploy-button-row">
+        <lightning-button label="Back" onclick={handleBackToUsers} disabled={isAssigning}></lightning-button>
+        <lightning-button variant="brand" label={confirmAssignLabel} onclick={handleAssignClick} disabled={isConfirmAssignDisabled}></lightning-button>
         <lightning-spinner lwc:if={isAssigning} alternative-text="Assigning" size="small" class="deploy-spinner"></lightning-spinner>
       </div>
     </template>

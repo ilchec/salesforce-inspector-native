@@ -1,0 +1,60 @@
+<template>
+  <div class="review-wrap">
+    <table class="slds-table slds-table_bordered slds-table_cell-buffer review-table">
+      <thead>
+        <tr class="slds-line-height_reset">
+          <template for:each={headColumns} for:item="column">
+            <th key={column.key} scope="col">{column.label}</th>
+          </template>
+        </tr>
+      </thead>
+      <tbody>
+        <tr lwc:if={hasAttention} class="review-group-row review-group-row_attention">
+          <td colspan={colspan}>
+            <lightning-icon icon-name="utility:warning" size="xx-small" variant="warning" class="slds-m-right_x-small"></lightning-icon>
+            {attentionHeading}
+          </td>
+        </tr>
+        <template for:each={attentionRows} for:item="row">
+          <tr key={row.key} class="review-row_attention">
+            <template for:each={row.cells} for:item="cell">
+              <td key={cell.key} class={cell.cellClass}>
+                <template lwc:if={cell.isIssues}>
+                  <ol class="review-issues">
+                    <template for:each={cell.issues} for:item="issue">
+                      <li key={issue.key}>{issue.text}</li>
+                    </template>
+                  </ol>
+                </template>
+                <template lwc:else>
+                  <template lwc:if={cell.hasOld}><s class="review-old">{cell.oldValue}</s><span class="review-arrow">→</span></template>{cell.text}
+                </template>
+              </td>
+            </template>
+          </tr>
+        </template>
+        <tr lwc:if={hasFine} class="review-group-row">
+          <td colspan={colspan}>
+            <button type="button" class="slds-button review-toggle" aria-expanded={showFine} onclick={handleToggleFine}>
+              <lightning-icon icon-name={fineToggleIcon} size="xx-small" class="slds-m-right_x-small"></lightning-icon>
+              {fineHeading}
+              <span class="slds-m-left_x-small slds-text-link">{fineToggleLabel}</span>
+            </button>
+          </td>
+        </tr>
+        <template for:each={fineRows} for:item="row">
+          <tr key={row.key}>
+            <template for:each={row.cells} for:item="cell">
+              <td key={cell.key} class={cell.cellClass}>
+                <template lwc:if={cell.isIssues}></template>
+                <template lwc:else>
+                  <template lwc:if={cell.hasOld}><s class="review-old">{cell.oldValue}</s><span class="review-arrow">→</span></template>{cell.text}
+                </template>
+              </td>
+            </template>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</template>

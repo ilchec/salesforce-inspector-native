@@ -37,6 +37,27 @@
         </div>
       </template>
 
+      <template lwc:elseif={isReviewing}>
+        <section class="slds-m-top_medium" aria-label="Dry run">
+          <h3 class="slds-text-heading_small">Dry run: what Create Fields will do</h3>
+          <p class="slds-text-body_small slds-text-color_weak">Nothing has been created yet. The object's fields and the permission sets' object access were read to check the plan.</p>
+          <ul class="dry-run-summary slds-m-top_x-small">
+            <template for:each={reviewSummaryItems} for:item="item">
+              <li key={item}>{item}</li>
+            </template>
+          </ul>
+          <c-inspector-native-change-review columns={reviewColumns} rows={reviewRows} issues-after="2" noun="field"></c-inspector-native-change-review>
+          <div lwc:if={deployErrorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
+            <span>{deployErrorText}</span>
+          </div>
+          <div class="slds-m-top_medium deploy-button-row">
+            <lightning-button label="Back" onclick={handleBackFromReview} disabled={isDeploying}></lightning-button>
+            <lightning-button variant="brand" label={confirmDeployLabel} onclick={handleConfirmDeploy} disabled={isDeploying}></lightning-button>
+            <lightning-spinner lwc:if={isDeploying} alternative-text="Deploying" size="small" class="deploy-spinner"></lightning-spinner>
+          </div>
+        </section>
+      </template>
+
       <template lwc:else>
         <div class="slds-m-top_medium slds-m-bottom_medium">
           <table class="slds-table slds-table_bordered slds-table_cell-buffer field-table">
@@ -150,11 +171,11 @@
         <div class="slds-m-top_medium deploy-button-row">
           <lightning-button
             variant="brand"
-            label="Deploy Fields"
+            label="Review Fields"
             onclick={handleDeployClick}
             disabled={isDeployDisabled}
           ></lightning-button>
-          <lightning-spinner lwc:if={isDeploying} alternative-text="Deploying" size="small" class="deploy-spinner"></lightning-spinner>
+          <lightning-spinner lwc:if={isLoadingReview} alternative-text="Checking the fields" size="small" class="deploy-spinner"></lightning-spinner>
         </div>
       </template>
     </template>

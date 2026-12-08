@@ -1,0 +1,67 @@
+.review-wrap {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid #e5e5e5;
+  border-radius: 0.25rem;
+}
+
+.review-table th,
+.review-table td {
+  vertical-align: top;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.review-table td.review-issues-cell {
+  white-space: normal;
+  min-width: 14rem;
+  max-width: 24rem;
+}
+
+.review-group-row td {
+  background: #f3f3f3;
+  font-weight: 700;
+}
+
+.review-group-row_attention td {
+  color: #ba0517;
+}
+
+.review-toggle {
+  font-weight: 700;
+  color: inherit;
+}
+
+.review-row_attention td:first-child {
+  box-shadow: inset 4px 0 0 #ea001e;
+}
+
+.review-issues {
+  list-style: decimal;
+  margin: 0 0 0 1.25rem;
+  color: #ba0517;
+}
+
+.review-old {
+  color: #706e6b;
+}
+
+.review-arrow {
+  margin: 0 0.25rem;
+  color: #706e6b;
+}
+
+.review-table td.review-cell_problem {
+  background: #fddde3;
+  color: #8e030f;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px #ea001e;
+}
+
+.review-table td.review-cell_problem .review-old {
+  color: #8e030f;
+}
+
+.review-cell_empty {
+  background: #fafaf9;
+}

@@ -21,6 +21,27 @@
     <lightning-spinner lwc:if={isLoadingMatrix} alternative-text="Loading field permissions" size="medium"></lightning-spinner>
 
     <template lwc:if={hasMatrixLoaded}>
+      <section lwc:if={isReviewing} class="slds-m-top_medium" aria-label="Dry run">
+        <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small">
+          <h3 class="slds-text-heading_small">Dry run: what this save will do</h3>
+          <div>
+            <lightning-button label="Back" onclick={handleBackFromReview} disabled={isSaving} class="slds-m-right_x-small"></lightning-button>
+            <lightning-button variant="brand" label={confirmSaveLabel} onclick={handleConfirmSave} disabled={isConfirmSaveDisabled}></lightning-button>
+          </div>
+        </div>
+        <p class="slds-text-body_small slds-text-color_weak">Nothing has been saved yet. The current permissions were read again to show what would change.</p>
+        <lightning-spinner lwc:if={isLoadingReview} alternative-text="Reading current permissions" size="small"></lightning-spinner>
+        <template lwc:else>
+          <ul class="dry-run-summary slds-m-top_x-small">
+            <template for:each={reviewSummaryItems} for:item="item">
+              <li key={item}>{item}</li>
+            </template>
+          </ul>
+          <c-inspector-native-change-review lwc:if={hasReviewRows} columns={reviewColumns} rows={reviewRows} issues-after="2" noun="change"></c-inspector-native-change-review>
+        </template>
+        <lightning-spinner lwc:if={isSaving} alternative-text="Saving" size="small"></lightning-spinner>
+      </section>
+      <template lwc:else>
       <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-top_medium slds-m-bottom_small">
         <h3 class="slds-text-heading_small">{matrixSummaryLabel}</h3>
         <div>
@@ -193,6 +214,7 @@
           </tbody>
         </table>
       </div>
+      </template>
     </template>
   </div>
 </template>

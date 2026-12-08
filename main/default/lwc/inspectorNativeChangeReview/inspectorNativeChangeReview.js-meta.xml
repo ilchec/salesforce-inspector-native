@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>Dry run table: one row per change, problems first with red cells, old values struck through, rows that look fine collapsed. Internal helper component, not intended for standalone use.</description>
+</LightningComponentBundle>
