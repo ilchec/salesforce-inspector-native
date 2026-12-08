@@ -373,9 +373,20 @@ export default class InspectorNativeFieldCreator extends LightningElement {
     return items;
   }
 
+  // Rows the review flags as blocked (API name taken or repeated) are left out of the deploy.
+  get creatableRows() {
+    const blockedKeys = new Set(this.dryRun.rows.filter((row) => row.cells[1].problem).map((row) => row.key));
+    return this._rows.filter((row) => !blockedKeys.has(String(row.key)));
+  }
+
   get confirmDeployLabel() {
-    const n = this._rows.length;
+    const n = this.creatableRows.length;
+    if (!n) return 'Nothing to Create';
     return `Create ${n} Field${n === 1 ? '' : 's'}`;
+  }
+
+  get isConfirmDeployDisabled() {
+    return this.isDeploying || !this.creatableRows.length;
   }
 
   handleBackFromReview() {
@@ -383,11 +394,11 @@ export default class InspectorNativeFieldCreator extends LightningElement {
   }
 
   async handleConfirmDeploy() {
-    if (this.isDeploying) return;
+    if (this.isConfirmDeployDisabled) return;
     this.isDeploying = true;
     this.deployErrorText = undefined;
     this._deployResults = undefined;
-    const rowsBeingDeployed = this._rows;
+    const rowsBeingDeployed = this.creatableRows;
     const fieldSpecs = rowsBeingDeployed.map((row) => this.buildFieldSpec(row));
     try {
       // One result per field, with the platform's error message on failure.

@@ -52,7 +52,7 @@
           </div>
           <div class="slds-m-top_medium deploy-button-row">
             <lightning-button label="Back" onclick={handleBackFromReview} disabled={isDeploying}></lightning-button>
-            <lightning-button variant="brand" label={confirmDeployLabel} onclick={handleConfirmDeploy} disabled={isDeploying}></lightning-button>
+            <lightning-button variant="brand" label={confirmDeployLabel} onclick={handleConfirmDeploy} disabled={isConfirmDeployDisabled}></lightning-button>
             <lightning-spinner lwc:if={isDeploying} alternative-text="Deploying" size="small" class="deploy-spinner"></lightning-spinner>
           </div>
         </section>
