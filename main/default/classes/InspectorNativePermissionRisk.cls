@@ -4,7 +4,7 @@
  * row red/amber/green client-side (inspectorNativePermissionRiskUtils).
  *
  * Which permissions count as dangerous, and how dangerous, is configured in the
- * Salesforce_Inspector_Native_Risky_Permission__mdt custom metadata type. The permission fields are
+ * Inspector_Native_Risky_Permission__mdt custom metadata type. The permission fields are
  * checked against this org's PermissionSet describe first, since they vary by edition, licenses and
  * API version; configured ones that don't exist are returned in unknownPermissions. Read-only; queries run in user mode.
  *
@@ -17,10 +17,10 @@ public with sharing class InspectorNativePermissionRisk {
     @TestVisible
     private static Integer maxAssignmentRows = 10000;
 
-    // The permissions to report come from Salesforce_Inspector_Native_Risky_Permission__mdt (one
+    // The permissions to report come from Inspector_Native_Risky_Permission__mdt (one
     // active record per permission, with its risk level). Tests set this to use their own records.
     @TestVisible
-    private static List<Salesforce_Inspector_Native_Risky_Permission__mdt> configuredPermissions;
+    private static List<Inspector_Native_Risky_Permission__mdt> configuredPermissions;
 
     private static final Map<String, Integer> RISK_RANK = new Map<String, Integer>{ 'Critical' => 0, 'High' => 1, 'Medium' => 2 };
 
@@ -203,7 +203,7 @@ public with sharing class InspectorNativePermissionRisk {
     private static List<PermissionDefinition> availablePermissions(List<String> unknownPermissions) {
         Map<String, Schema.SObjectField> fields = Schema.SObjectType.PermissionSet.fields.getMap();
         Map<String, PermissionDefinition> byApiName = new Map<String, PermissionDefinition>();
-        for (Salesforce_Inspector_Native_Risky_Permission__mdt record : loadConfiguredPermissions()) {
+        for (Inspector_Native_Risky_Permission__mdt record : loadConfiguredPermissions()) {
             if (record.Is_Active__c != true || String.isBlank(record.Permission_Name__c)) {
                 continue;
             }
@@ -225,8 +225,8 @@ public with sharing class InspectorNativePermissionRisk {
         return sortByRisk(byApiName.values());
     }
 
-    private static List<Salesforce_Inspector_Native_Risky_Permission__mdt> loadConfiguredPermissions() {
-        return configuredPermissions != null ? configuredPermissions : Salesforce_Inspector_Native_Risky_Permission__mdt.getAll().values();
+    private static List<Inspector_Native_Risky_Permission__mdt> loadConfiguredPermissions() {
+        return configuredPermissions != null ? configuredPermissions : Inspector_Native_Risky_Permission__mdt.getAll().values();
     }
 
     private static List<PermissionDefinition> sortByRisk(List<PermissionDefinition> permissions) {

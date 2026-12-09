@@ -333,7 +333,7 @@ package does. For installing and using the app, start with the [README](../READM
 
 - **Permission Risk tab** - every active user holding a "dangerous" system permission, rated
   red/amber/green. Which permissions count, their risk level (Critical, High, Medium) and the reason
-  shown are records of the `Salesforce_Inspector_Native_Risky_Permission__mdt` custom metadata type
+  shown are records of the `Inspector_Native_Risky_Permission__mdt` custom metadata type
   (Permission Name, Risk Level, Description, Is Active), edited in Setup without a deploy. 34 records
   ship with the app: **Critical** - Modify All Data, Author Apex, Manage Users, Manage Profiles and
   Permission Sets, Modify Metadata, Manage Encryption Keys; **High** - View All Data, Customize
@@ -534,7 +534,7 @@ to hide.
 | `InspectorNativeDependencyAnalysis` (Apex) | Lists components of a metadata type (`listComponents`) and an object's fields (`listObjectFields`), and queries the Tooling API's `MetadataComponentDependency` in either direction (`analyze`) - for the Impact Analysis tab. Read-only. |
 | `InspectorNativeAuditLog` (Apex) | Stores change log entries (`recordChange`, system-mode insert) and reads them (`getChanges`) and the Setup Audit Trail (`getSetupAuditTrail`) in user mode - for the Audit Logs tab. |
 | Custom Object (`Salesforce_Inspector_Native_Audit_Log__c`) | One record per save made through the app. Private sharing; the base set reads own entries, the Admin set reads all. |
-| Custom Metadata Type (`Salesforce_Inspector_Native_Risky_Permission__mdt`) | The permissions Permission Risk reports and their risk level. |
+| Custom Metadata Type (`Inspector_Native_Risky_Permission__mdt`) | The permissions Permission Risk reports and their risk level. |
 | `InspectorNativeTranslationSearch` (Apex) | Free-text lookup across Custom Labels (Tooling API `ExternalString` query), and Objects/Fields/Picklist Values (`Schema.getGlobalDescribe()` scan) (`search`) - for the Translation Finder tab. Read-only, results capped at 100. |
 | `InspectorNativeUserComparison` (Apex) | Reads a user's directly-assigned Permission Sets, Permission Set Groups, Public Group membership, and Queue membership (`getUserAssignments`) - for the User Comparison tab. Read-only, no DML. |
 | Custom Tab / Custom Application (`Salesforce_Inspector_Native`) | App Launcher entry point. |

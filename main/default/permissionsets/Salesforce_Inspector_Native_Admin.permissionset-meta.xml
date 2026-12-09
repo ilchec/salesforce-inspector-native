@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <label>Salesforce Inspector Native Admin</label>
-    <description>Assign together with the Salesforce Inspector Native permission set to people who administer the org with it: creating fields, editing picklists, editing field access and assigning permission sets. No object or record access, except reading everyone&apos;s entries in the Inspector Native audit log.</description>
+    <description>Assign with the Salesforce Inspector Native set to admins: create fields, edit picklists and field access, assign permission sets, read everyone&apos;s audit log entries. No other object or record access.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <objectPermissions>
         <allowCreate>false</allowCreate>

@@ -84,7 +84,7 @@
     </customMetadataTypeAccesses>
     <customMetadataTypeAccesses>
         <enabled>true</enabled>
-        <name>Salesforce_Inspector_Native_Risky_Permission__mdt</name>
+        <name>Inspector_Native_Risky_Permission__mdt</name>
     </customMetadataTypeAccesses>
     <fieldPermissions>
         <editable>false</editable>

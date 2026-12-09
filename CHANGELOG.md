@@ -26,7 +26,7 @@
 - Issue and pull request templates, tags and GitHub releases for every version, and a release
   workflow that publishes a release from this changelog when a version tag is pushed.
 - **New: choose which permissions Permission Risk checks.** The dangerous permissions and their risk
-  level are now records of the **Salesforce Inspector Native Risky Permission** custom metadata type
+  level are now records of the **Inspector Native Risky Permission** custom metadata type
   (Permission Name, Risk Level, Description, Is Active), so you can add, re-rate or switch off a
   permission in Setup without a deploy. The 34 built-in permissions ship as records. Permissions
   that don't exist in the org are named in a warning instead of being skipped silently.

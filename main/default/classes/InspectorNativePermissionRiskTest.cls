@@ -117,11 +117,11 @@ private class InspectorNativePermissionRiskTest {
 
     @IsTest
     static void readsPermissionsFromCustomMetadataAndReportsUnknownOnes() {
-        InspectorNativePermissionRisk.configuredPermissions = new List<Salesforce_Inspector_Native_Risky_Permission__mdt>{
-            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'PermissionsExportReport', Risk_Level__c = 'Critical', Description__c = 'Custom reason', Is_Active__c = true),
-            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ViewSetup', Risk_Level__c = 'Medium', Is_Active__c = true),
-            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ModifyAllData', Risk_Level__c = 'Critical', Is_Active__c = false),
-            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'NotARealPermission', Risk_Level__c = 'High', Is_Active__c = true)
+        InspectorNativePermissionRisk.configuredPermissions = new List<Inspector_Native_Risky_Permission__mdt>{
+            new Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'PermissionsExportReport', Risk_Level__c = 'Critical', Description__c = 'Custom reason', Is_Active__c = true),
+            new Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ViewSetup', Risk_Level__c = 'Medium', Is_Active__c = true),
+            new Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ModifyAllData', Risk_Level__c = 'Critical', Is_Active__c = false),
+            new Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'NotARealPermission', Risk_Level__c = 'High', Is_Active__c = true)
         };
         List<String> unknown = new List<String>();
 
@@ -137,7 +137,7 @@ private class InspectorNativePermissionRiskTest {
 
     @IsTest
     static void shipsTheDefaultRiskyPermissionRecords() {
-        Map<String, Salesforce_Inspector_Native_Risky_Permission__mdt> records = Salesforce_Inspector_Native_Risky_Permission__mdt.getAll();
+        Map<String, Inspector_Native_Risky_Permission__mdt> records = Inspector_Native_Risky_Permission__mdt.getAll();
         System.assert(records.containsKey('ModifyAllData'), 'The packaged records should be deployed');
         System.assertEquals('Critical', records.get('ModifyAllData').Risk_Level__c);
     }
