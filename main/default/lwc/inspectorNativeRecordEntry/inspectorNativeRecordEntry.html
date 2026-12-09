@@ -280,12 +280,13 @@
           Matching by: {matchFieldSummary}
         </div>
         <div lwc:if={isAddFieldOpen} class="add-field-picker">
-          <lightning-combobox
+          <c-inspector-native-search-select
+            show-values
             label="Add a field"
-            placeholder="Choose a field..."
+            placeholder="Search fields..."
             options={addFieldOptions}
             onchange={handleAddFieldSelect}
-          ></lightning-combobox>
+          ></c-inspector-native-search-select>
         </div>
         <div lwc:if={hiddenColumnsText} class="slds-text-body_small slds-text-color_weak matching-by-line">
           {hiddenColumnsText}

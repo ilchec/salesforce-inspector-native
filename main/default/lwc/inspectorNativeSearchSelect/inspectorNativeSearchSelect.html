@@ -1,0 +1,61 @@
+<template>
+  <div class={formElementClass}>
+    <label class={labelClass} for="input">
+      <abbr lwc:if={required} class="slds-required" title="required">*</abbr>{label}
+    </label>
+    <div class="slds-form-element__control">
+      <div class="slds-combobox_container">
+        <div class="slds-input-has-icon slds-input-has-icon_right">
+          <input
+            id="input"
+            type="text"
+            class="slds-input slds-combobox__input"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-controls="listbox"
+            aria-expanded={ariaExpanded}
+            aria-activedescendant={activeDescendant}
+            aria-required={ariaRequired}
+            placeholder={inputPlaceholder}
+            value={inputValue}
+            disabled={disabled}
+            onfocus={handleFocus}
+            onclick={handleClick}
+            oninput={handleInput}
+            onblur={handleBlur}
+            onkeydown={handleKeyDown}
+          />
+          <lightning-icon class="slds-input__icon slds-input__icon_right" icon-name="utility:search" size="x-small" alternative-text=""></lightning-icon>
+        </div>
+      </div>
+      <div lwc:if={showList} class="list slds-dropdown" style={listStyle}>
+        <ul id="listbox" class="slds-listbox slds-listbox_vertical" role="listbox" aria-label={label}>
+          <template for:each={matches.items} for:item="option">
+            <li
+              key={option.key}
+              id={option.id}
+              role="option"
+              aria-selected={option.ariaSelected}
+              class={option.className}
+              data-value={option.value}
+              onmousedown={handleOptionMouseDown}
+            >
+              <span class="option-text">
+                <span class="slds-truncate" title={option.label}>{option.label}</span>
+                <span lwc:if={option.description} class="slds-truncate option-description" title={option.description}>{option.description}</span>
+              </span>
+              <span lwc:if={option.apiName} class="slds-truncate option-api" title={option.apiName}>{option.apiName}</span>
+              <lightning-icon lwc:if={option.isSelected} class="option-check" icon-name="utility:check" size="xx-small" alternative-text="Selected"></lightning-icon>
+            </li>
+          </template>
+        </ul>
+        <p lwc:if={moreText} class="slds-text-body_small slds-text-color_weak slds-p-horizontal_small slds-p-vertical_xx-small">{moreText}</p>
+      </div>
+      <div lwc:if={showNoMatches} class="list slds-dropdown" style={listStyle}>
+        <p class="slds-p-around_small slds-text-color_weak">No matches.</p>
+      </div>
+    </div>
+    <div lwc:if={showError} class="slds-form-element__help">{messageWhenValueMissing}</div>
+  </div>
+</template>

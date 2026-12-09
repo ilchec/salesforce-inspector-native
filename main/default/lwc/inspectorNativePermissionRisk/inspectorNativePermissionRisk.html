@@ -42,7 +42,7 @@
       ></lightning-input>
       <lightning-combobox label="Status" options={statusOptions} value={statusFilter} data-name="statusFilter" onchange={handleFilterChange} class="control"></lightning-combobox>
       <lightning-combobox label="Severity" options={severityOptions} value={severityFilter} data-name="severityFilter" onchange={handleFilterChange} class="control"></lightning-combobox>
-      <lightning-combobox label="Permission" options={permissionOptions} value={permissionFilter} data-name="permissionFilter" onchange={handleFilterChange} class="control-wide"></lightning-combobox>
+      <c-inspector-native-search-select label="Permission" options={permissionOptions} value={permissionFilter} data-name="permissionFilter" onchange={handleFilterChange} class="control-wide"></c-inspector-native-search-select>
       <lightning-input type="search" label="Search" placeholder="User, profile, permission set..." value={searchTerm} onchange={handleSearchChange} class="control-wide"></lightning-input>
       <lightning-input type="checkbox" label="Hide admins" checked={hideAdmins} onchange={handleHideAdminsChange} class="control-checkbox"></lightning-input>
       <lightning-input

@@ -64,14 +64,15 @@
       <!-- Query Builder -->
       <lightning-tab label="Query Builder" value="builder" onactive={handleTabActive}>
         <div class="builder-top">
-          <lightning-combobox
+          <c-inspector-native-search-select
+            show-values
             class="builder-object"
             label="Object"
-            placeholder="Select an object…"
+            placeholder="Search objects..."
             options={objectOptions}
             value={builderObject}
             onchange={handleObjectChange}
-          ></lightning-combobox>
+          ></c-inspector-native-search-select>
           <lightning-input class="builder-limit" type="number" min="1" label="Limit" placeholder="No limit" value={builderLimit} onchange={handleBuilderLimitChange}></lightning-input>
           <lightning-input
             class="builder-count"
@@ -159,16 +160,17 @@
             </div>
             <template for:each={conditionRows} for:item="condition">
               <div key={condition.id} class="condition-row">
-                <lightning-combobox
+                <c-inspector-native-search-select
+            show-values
                   class="condition-field"
                   label="Field"
-                  placeholder="Field…"
+                  placeholder="Search fields..."
                   options={filterFieldOptions}
                   value={condition.field}
                   data-id={condition.id}
                   data-prop="field"
                   onchange={handleConditionChange}
-                ></lightning-combobox>
+                ></c-inspector-native-search-select>
                 <lightning-combobox
                   class="condition-operator"
                   label="Operator"
@@ -197,7 +199,8 @@
           <section class="slds-m-top_medium">
             <h3 class="slds-text-heading_small">Sort (ORDER BY)</h3>
             <div class="condition-row">
-              <lightning-combobox class="condition-field" label="Sort by" options={sortFieldOptions} value={orderField} data-prop="orderField" onchange={handleOrderChange}></lightning-combobox>
+              <c-inspector-native-search-select
+            show-values class="condition-field" label="Sort by" options={sortFieldOptions} value={orderField} data-prop="orderField" onchange={handleOrderChange}></c-inspector-native-search-select>
               <lightning-combobox class="condition-operator" label="Direction" options={directionOptions} value={orderDirection} data-prop="orderDirection" onchange={handleOrderChange}></lightning-combobox>
               <lightning-combobox class="condition-operator" label="Nulls" options={nullsOptions} value={orderNulls} data-prop="orderNulls" onchange={handleOrderChange}></lightning-combobox>
             </div>

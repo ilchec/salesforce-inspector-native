@@ -2,23 +2,25 @@
   <div class="slds-p-around_medium page-container">
     <div class="selector-row">
       <div class="selector-item">
-        <lightning-combobox
+        <c-inspector-native-search-select
+            show-values
           label="Object"
-          placeholder="Select an object..."
+          placeholder="Search objects..."
           options={objectOptions}
           value={selectedObjectApiName}
           disabled={isLoadingObjects}
           onchange={handleObjectSelect}
-        ></lightning-combobox>
+        ></c-inspector-native-search-select>
       </div>
       <div lwc:if={hasSelectedObject} class="selector-item">
-        <lightning-combobox
+        <c-inspector-native-search-select
+            show-values
           label="Picklist field"
-          placeholder="Select a custom picklist field..."
+          placeholder="Search picklist fields..."
           options={fieldOptions}
           value={selectedFieldApiName}
           onchange={handleFieldSelect}
-        ></lightning-combobox>
+        ></c-inspector-native-search-select>
       </div>
     </div>
 

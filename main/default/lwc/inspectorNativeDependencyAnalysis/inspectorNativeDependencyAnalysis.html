@@ -16,7 +16,7 @@
     </c-inspector-native-intro>
 
     <div class="selector-row">
-      <lightning-combobox class="selector-type" label="Metadata type" options={typeOptions} value={typeKey} onchange={handleTypeChange}></lightning-combobox>
+      <c-inspector-native-search-select class="selector-type" label="Metadata type" options={typeOptions} value={typeKey} onchange={handleTypeChange}></c-inspector-native-search-select>
 
       <div class="selector-name">
         <template lwc:if={selectedName}>
@@ -63,7 +63,8 @@
         </template>
       </div>
 
-      <lightning-combobox
+      <c-inspector-native-search-select
+            show-values
         lwc:if={showFieldPicker}
         class="selector-field"
         label={fieldPickerLabel}
@@ -72,7 +73,7 @@
         value={fieldApiName}
         disabled={isLoadingFields}
         onchange={handleFieldChange}
-      ></lightning-combobox>
+      ></c-inspector-native-search-select>
 
       <lightning-radio-group
         class="selector-direction"

@@ -22,6 +22,12 @@
 - **Shorter introductions**: Permission Risk, Impact Analysis and Translation Finder show one line,
   with the details behind "How this works" (remembered when opened).
 - Filter rows of Permission Risk, Audit Logs and Schema Explorer stay visible while scrolling.
+- **Search in long dropdowns.** Object and field pickers in every tool, picklist values in Create
+  Records, the column mapping, Field Creator's field type, Impact Analysis' metadata type and field,
+  and the Permission Risk and Audit Logs filters now filter as you type, like the name search in
+  Impact Analysis. Arrow keys and Enter pick an entry; object and field lists show the API name
+  beside the label. The lists are no longer cut off inside tables. Short lists (status, operator,
+  sort direction and similar) stay plain dropdowns.
 - **FLS Matrix remembers** the object and the permission sets you picked. Its checkboxes say which
   field, permission and permission set they belong to when read by a screen reader. The picker
   button is shorter ("Hide Picker"), so the buttons fit beside the summary.

@@ -2,14 +2,15 @@
   <div class="slds-p-around_medium page-container">
     <div class="selector-row">
       <div class="selector-item">
-        <lightning-combobox
+        <c-inspector-native-search-select
+            show-values
           label="Object"
-          placeholder="Select an object..."
+          placeholder="Search objects..."
           options={objectOptions}
           value={selectedObjectApiName}
           disabled={isLoadingObjects}
           onchange={handleObjectSelect}
-        ></lightning-combobox>
+        ></c-inspector-native-search-select>
       </div>
       <div lwc:if={hasSelectedObject} class="selector-item">
         <lightning-input type="number" label="Max rows" value={maxRows} min="1" max="10000" onchange={handleMaxRowsChange}></lightning-input>
@@ -52,13 +53,14 @@
 
       <div class="selector-row">
         <div class="selector-item">
-          <lightning-combobox
+          <c-inspector-native-search-select
+            show-values
             label="Field"
-            placeholder="Select a field..."
+            placeholder="Search fields..."
             options={filterFieldOptions}
             value={filterFieldApiName}
             onchange={handleFilterFieldChange}
-          ></lightning-combobox>
+          ></c-inspector-native-search-select>
         </div>
         <div lwc:if={filterFieldApiName} class="selector-item operator-item">
           <lightning-combobox label="Operator" options={operatorOptions} value={filterOperator} onchange={handleFilterOperatorChange}></lightning-combobox>

@@ -73,7 +73,7 @@
     ></lightning-textarea>
   </template>
   <template lwc:elseif={isPicklist}>
-    <lightning-combobox
+    <c-inspector-native-search-select
       data-input
       label={field.label}
       value={field.value}
@@ -81,7 +81,7 @@
       required={field.required}
       disabled={isDisabled}
       onchange={handleChange}
-    ></lightning-combobox>
+    ></c-inspector-native-search-select>
   </template>
   <template lwc:elseif={isMultiPicklist}>
     <lightning-dual-listbox

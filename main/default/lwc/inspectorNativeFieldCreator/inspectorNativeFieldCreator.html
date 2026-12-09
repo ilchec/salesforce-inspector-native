@@ -2,14 +2,15 @@
   <div class="slds-p-around_medium page-container">
     <div class="selector-row">
       <div class="selector-item">
-        <lightning-combobox
+        <c-inspector-native-search-select
+            show-values
           label="Object"
-          placeholder="Select an object..."
+          placeholder="Search objects..."
           options={objectOptions}
           value={selectedObjectApiName}
           disabled={isLoadingObjects}
           onchange={handleObjectSelect}
-        ></lightning-combobox>
+        ></c-inspector-native-search-select>
       </div>
     </div>
 
@@ -116,15 +117,16 @@
                     ></lightning-input>
                   </td>
                   <td data-label="Type">
-                    <lightning-combobox
+                    <c-inspector-native-search-select
                       variant="label-hidden"
                       label="Type"
+                      placeholder="Choose a type..."
                       options={fieldTypeOptions}
                       value={row.fieldType}
                       data-row-key={row.key}
                       onchange={handleFieldTypeChange}
                       disabled={isDeploying}
-                    ></lightning-combobox>
+                    ></c-inspector-native-search-select>
                   </td>
                   <td>
                     <lightning-button

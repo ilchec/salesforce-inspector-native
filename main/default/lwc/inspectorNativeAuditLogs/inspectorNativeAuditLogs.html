@@ -9,7 +9,7 @@
         <div class="controls-row sin-sticky-toolbar">
           <lightning-input type="date" label="From" value={changesFrom} data-name="changesFrom" onchange={handleChangesFilter} class="control"></lightning-input>
           <lightning-input type="date" label="To" value={changesTo} data-name="changesTo" onchange={handleChangesFilter} class="control"></lightning-input>
-          <lightning-combobox label="Tool" options={toolOptions} value={toolFilter} data-name="toolFilter" onchange={handleChangesFilter} class="control-wide"></lightning-combobox>
+          <c-inspector-native-search-select label="Tool" options={toolOptions} value={toolFilter} data-name="toolFilter" onchange={handleChangesFilter} class="control-wide"></c-inspector-native-search-select>
           <lightning-combobox label="Status" options={statusOptions} value={statusFilter} data-name="statusFilter" onchange={handleLocalFilter} class="control"></lightning-combobox>
           <lightning-input type="search" label="Search" placeholder="User, object, record..." value={changesSearch} data-name="changesSearch" onchange={handleLocalFilter} class="control-wide"></lightning-input>
           <lightning-input type="checkbox" label="Only my changes" checked={onlyMine} data-name="onlyMine" onchange={handleChangesFilter} class="control-checkbox"></lightning-input>
@@ -104,7 +104,7 @@
         <div class="controls-row sin-sticky-toolbar">
           <lightning-input type="date" label="From" value={trailFrom} min={trailMinDate} data-name="trailFrom" onchange={handleTrailFilter} class="control"></lightning-input>
           <lightning-input type="date" label="To" value={trailTo} data-name="trailTo" onchange={handleTrailFilter} class="control"></lightning-input>
-          <lightning-combobox label="Section" options={sectionOptions} value={sectionFilter} data-name="sectionFilter" onchange={handleTrailFilter} class="control-wide"></lightning-combobox>
+          <c-inspector-native-search-select label="Section" options={sectionOptions} value={sectionFilter} data-name="sectionFilter" onchange={handleTrailFilter} class="control-wide"></c-inspector-native-search-select>
           <lightning-input type="search" label="Search" placeholder="User, action, details..." value={trailSearch} data-name="trailSearch" onchange={handleLocalFilter} class="control-wide"></lightning-input>
           <div class="control-buttons">
             <lightning-button label="Refresh" icon-name="utility:refresh" onclick={loadTrail} disabled={isLoading}></lightning-button>

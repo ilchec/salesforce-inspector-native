@@ -35,16 +35,16 @@
             <span class="slds-form-element__label slds-text-body_small">Match key</span>
           </label>
           <div class="mapping-target">
-            <lightning-combobox
+            <c-inspector-native-search-select
               class="mapping-select"
               label={row.label}
               variant="label-hidden"
-              placeholder="Choose a column..."
+              placeholder="Search columns..."
               value={row.comboboxValue}
               options={row.comboboxOptions}
               data-api-name={row.apiName}
               onchange={handleMappingSelect}
-            ></lightning-combobox>
+            ></c-inspector-native-search-select>
             <div
               class="slds-box slds-box_x-small drop-zone"
               data-api-name={row.apiName}

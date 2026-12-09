@@ -1,0 +1,54 @@
+:host {
+  display: block;
+}
+
+.slds-input {
+  padding-right: 2rem;
+  text-overflow: ellipsis;
+}
+
+/* Fixed to the window (see position()), so it isn't clipped by scrolling tables. */
+.list {
+  z-index: 9100;
+  margin: 0;
+  overflow-y: auto;
+  min-width: 0;
+  max-width: none;
+  /* SLDS centres dropdowns with left: 50% and a -50% shift; this one is placed exactly. */
+  transform: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.option-description {
+  font-size: 0.75rem;
+  color: var(--slds-g-color-on-surface-1, #747474);
+}
+
+.option-api {
+  flex: 0 1 auto;
+  max-width: 50%;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--slds-g-color-on-surface-1, #747474);
+}
+
+.option-selected {
+  font-weight: 600;
+}
+
+.option-check {
+  flex: none;
+}
