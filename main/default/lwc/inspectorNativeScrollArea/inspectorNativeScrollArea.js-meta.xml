@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>Wraps a wide table: scrolls sideways without triggering browser swipe navigation, shows edge shadows when columns are hidden, and can cap its height so a sticky header stays visible. Internal helper component.</description>
+</LightningComponentBundle>

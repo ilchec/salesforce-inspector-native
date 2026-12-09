@@ -1,0 +1,20 @@
+.intro {
+  padding: 0.5rem 0.75rem;
+}
+
+.intro-summary {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.intro-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.intro-toggle {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

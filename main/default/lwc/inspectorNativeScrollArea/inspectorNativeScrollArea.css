@@ -1,0 +1,48 @@
+:host {
+  display: block;
+}
+
+.frame {
+  position: relative;
+}
+
+/* contain: a trackpad swipe that reaches the table's edge stops there instead of making the
+   browser go back or forward a page. */
+.scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.scroller:focus-visible {
+  outline: 2px solid #0176d3;
+  outline-offset: 2px;
+}
+
+/* Edge shadows say "more columns this way". They sit over the content, so they never take clicks. */
+.frame::before,
+.frame::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 4;
+}
+
+.frame::before {
+  left: 0;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0));
+}
+
+.frame::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0));
+}
+
+.frame_more-left::before,
+.frame_more-right::after {
+  opacity: 1;
+}

@@ -107,8 +107,8 @@
       <p lwc:if={previewTruncatedText} class="slds-text-body_small slds-text-color_weak">{previewTruncatedText}</p>
       <p lwc:if={hasNoPreviewRows} class="slds-text-color_weak slds-p-around_small">No records matched.</p>
 
-      <div lwc:if={previewDisplayRows.length} class="table-container">
-        <table class="slds-table slds-table_cell-buffer slds-table_bordered preview-table">
+      <c-inspector-native-scroll-area lwc:if={previewDisplayRows.length} max-height="70vh" sticky-first-column label="Masking preview">
+        <table class="slds-table slds-table_cell-buffer slds-table_bordered preview-table sin-table sin-sticky-header sin-sticky-first-column">
           <thead>
             <tr class="slds-line-height_reset">
               <th scope="col">Record Id</th>
@@ -122,7 +122,7 @@
               <tr key={row.id}>
                 <td>{row.id}</td>
                 <template for:each={row.cells} for:item="cell">
-                  <td key={cell.apiName}>
+                  <td key={cell.apiName} class="sin-wrap">
                     <span class="original-value">{cell.original}</span>
                     <span class="arrow">-&gt;</span>
                     <span class="masked-value">{cell.masked}</span>
@@ -132,7 +132,7 @@
             </template>
           </tbody>
         </table>
-      </div>
+      </c-inspector-native-scroll-area>
     </template>
 
     <template lwc:if={hasAppliedResults}>

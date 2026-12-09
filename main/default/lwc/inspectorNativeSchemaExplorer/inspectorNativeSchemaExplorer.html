@@ -1,6 +1,6 @@
 <template>
   <div class="slds-p-around_medium page-container">
-    <div class="selector-row">
+    <div class="selector-row sin-sticky-toolbar">
       <div class="selector-item">
         <lightning-combobox
           label="Object"
@@ -20,6 +20,7 @@
           onchange={handleSearchChange}
         ></lightning-input>
       </div>
+      <c-inspector-native-column-chooser lwc:if={hasSelectedObject} columns={optionalColumns} ontoggle={handleColumnToggle}></c-inspector-native-column-chooser>
     </div>
 
     <div lwc:if={errorText} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_medium" role="alert">
@@ -36,20 +37,18 @@
 
       <p lwc:if={hasNoMatchingFields} class="slds-text-color_weak slds-p-around_small">No fields match "{searchTerm}".</p>
 
-      <div lwc:if={fieldRows.length} class="table-container">
-        <table class="slds-table slds-table_cell-buffer schema-table">
+      <c-inspector-native-scroll-area lwc:if={fieldRows.length} max-height="70vh" label="Fields">
+        <table class="slds-table slds-table_cell-buffer schema-table sin-table sin-sticky-header">
           <thead>
             <tr class="slds-line-height_reset">
               <th scope="col" class="edit-col"><span class="slds-assistive-text">Edit</span></th>
-              <th scope="col">Label</th>
-              <th scope="col">API Name</th>
+              <th scope="col">Label / API Name</th>
               <th scope="col">Type</th>
-              <th scope="col">References</th>
-              <th scope="col">Required</th>
-              <th scope="col">Unique</th>
-              <th scope="col">External ID</th>
-              <th scope="col">Createable</th>
-              <th scope="col">Updateable</th>
+              <th lwc:if={show.required} scope="col">Required</th>
+              <th lwc:if={show.unique} scope="col">Unique</th>
+              <th lwc:if={show.externalId} scope="col">External ID</th>
+              <th lwc:if={show.createable} scope="col">Createable</th>
+              <th lwc:if={show.updateable} scope="col">Updateable</th>
             </tr>
           </thead>
           <tbody>
@@ -65,20 +64,24 @@
                     onclick={handleEditFieldClick}
                   ></lightning-button-icon>
                 </td>
-                <td>{row.label}</td>
-                <td>{row.apiName}</td>
-                <td>{row.dataType}</td>
-                <td>{row.referenceTo}</td>
-                <td>{row.requiredText}</td>
-                <td>{row.uniqueText}</td>
-                <td>{row.externalIdText}</td>
-                <td>{row.createableText}</td>
-                <td>{row.updateableText}</td>
+                <td>
+                  {row.label}
+                  <div class="sin-sub">{row.apiName}</div>
+                </td>
+                <td>
+                  {row.dataType}
+                  <div lwc:if={row.referenceTo} class="sin-sub">→ {row.referenceTo}</div>
+                </td>
+                <td lwc:if={show.required}>{row.requiredText}</td>
+                <td lwc:if={show.unique}>{row.uniqueText}</td>
+                <td lwc:if={show.externalId}>{row.externalIdText}</td>
+                <td lwc:if={show.createable}>{row.createableText}</td>
+                <td lwc:if={show.updateable}>{row.updateableText}</td>
               </tr>
             </template>
           </tbody>
         </table>
-      </div>
+      </c-inspector-native-scroll-area>
     </template>
   </div>
 </template>

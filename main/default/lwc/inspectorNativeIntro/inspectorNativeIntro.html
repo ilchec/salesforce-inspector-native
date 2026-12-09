@@ -1,0 +1,11 @@
+<template>
+  <div class="slds-box slds-theme_shade slds-m-bottom_medium intro">
+    <div class="intro-summary">
+      <div class="intro-text"><slot name="summary"></slot></div>
+      <button type="button" class="slds-button intro-toggle" aria-expanded={ariaExpanded} onclick={handleToggle}>{toggleLabel}</button>
+    </div>
+    <div class={detailsClass}>
+      <slot></slot>
+    </div>
+  </div>
+</template>

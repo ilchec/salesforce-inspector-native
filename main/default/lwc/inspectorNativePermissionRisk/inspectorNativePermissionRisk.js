@@ -7,19 +7,24 @@ import {
   sortRows,
   summarize
 } from 'c/inspectorNativePermissionRiskUtils';
+import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { LightningElement } from 'lwc';
 
+// optional: can be hidden with the Columns menu. Expiry is shown inside "Held For".
 const COLUMNS = [
-  { name: 'status', label: 'Status' },
-  { name: 'user', label: 'User' },
-  { name: 'profile', label: 'Profile' },
-  { name: 'permission', label: 'Permission' },
-  { name: 'source', label: 'Granted Via' },
-  { name: 'daysHeld', label: 'Held For' },
-  { name: 'expires', label: 'Expires' },
-  { name: 'lastLogin', label: 'Last Login' }
+  { name: 'status', label: 'Status', sortable: true },
+  { name: 'user', label: 'User', sortable: true },
+  { name: 'profile', label: 'Profile', sortable: true, optional: true },
+  { name: 'permission', label: 'Permission', sortable: true },
+  { name: 'source', label: 'Granted Via', sortable: true, optional: true },
+  { name: 'daysHeld', label: 'Held For', sortable: true, optional: true },
+  { name: 'lastLogin', label: 'Last Login', sortable: true, optional: true },
+  { name: 'reason', label: 'Why', optional: true }
 ];
 const MAX_RENDERED_ROWS = 500;
+const PREFS_KEY = 'permissionRisk';
+// Filters, thresholds, sort and hidden columns are remembered; the search box isn't.
+const REMEMBERED = ['maxDays', 'dormantDays', 'statusFilter', 'severityFilter', 'permissionFilter', 'hideAdmins', 'hideSystemUsers', 'sortBy', 'sortDirection', 'hiddenColumns'];
 
 /**
  * Permission Risk tab: every active user holding one of the powerful system permissions configured in
@@ -46,11 +51,25 @@ export default class InspectorNativePermissionRisk extends LightningElement {
   sortBy = 'status';
   sortDirection = 'asc';
   showPermissionList = false;
+  hiddenColumns = [];
 
   _report;
 
   connectedCallback() {
+    const defaults = {};
+    REMEMBERED.forEach((name) => {
+      defaults[name] = this[name];
+    });
+    Object.assign(this, loadPrefs(PREFS_KEY, defaults));
     this.loadReport();
+  }
+
+  rememberPrefs() {
+    const values = {};
+    REMEMBERED.forEach((name) => {
+      values[name] = this[name];
+    });
+    savePrefs(PREFS_KEY, values);
   }
 
   async loadReport() {
@@ -177,8 +196,25 @@ export default class InspectorNativePermissionRisk extends LightningElement {
     return [{ label: 'All permissions', value: '' }, ...options];
   }
 
+  // Which optional columns are on, by name - the template's lwc:if per cell.
+  get show() {
+    const show = {};
+    COLUMNS.forEach((column) => {
+      show[column.name] = !this.hiddenColumns.includes(column.name);
+    });
+    return show;
+  }
+
+  get optionalColumns() {
+    return COLUMNS.filter((column) => column.optional).map((column) => ({
+      name: column.name,
+      label: column.label,
+      visible: !this.hiddenColumns.includes(column.name)
+    }));
+  }
+
   get columns() {
-    return COLUMNS.map((column) => {
+    return COLUMNS.filter((column) => !this.hiddenColumns.includes(column.name)).map((column) => {
       const isSorted = column.name === this.sortBy;
       return {
         ...column,
@@ -192,10 +228,20 @@ export default class InspectorNativePermissionRisk extends LightningElement {
     const value = Number(event.target.value);
     if (!Number.isFinite(value) || value < 1) return;
     this[event.target.dataset.name] = value;
+    this.rememberPrefs();
   }
 
   handleFilterChange(event) {
     this[event.target.dataset.name] = event.detail.value;
+    this.rememberPrefs();
+  }
+
+  handleColumnToggle(event) {
+    const name = event.detail.name;
+    this.hiddenColumns = this.hiddenColumns.includes(name)
+      ? this.hiddenColumns.filter((hidden) => hidden !== name)
+      : [...this.hiddenColumns, name];
+    this.rememberPrefs();
   }
 
   handleSearchChange(event) {
@@ -204,15 +250,18 @@ export default class InspectorNativePermissionRisk extends LightningElement {
 
   handleHideAdminsChange(event) {
     this.hideAdmins = event.target.checked;
+    this.rememberPrefs();
   }
 
   handleHideSystemUsersChange(event) {
     this.hideSystemUsers = event.target.checked;
+    this.rememberPrefs();
   }
 
   handleSummaryClick(event) {
     const status = event.currentTarget.dataset.status;
     this.statusFilter = this.statusFilter === status ? '' : status;
+    this.rememberPrefs();
   }
 
   handleSort(event) {
@@ -223,6 +272,7 @@ export default class InspectorNativePermissionRisk extends LightningElement {
       this.sortBy = name;
       this.sortDirection = name === 'daysHeld' ? 'desc' : 'asc';
     }
+    this.rememberPrefs();
   }
 
   handleTogglePermissionList() {

@@ -10,6 +10,7 @@ import {
   sectionOptions,
   TOOLS
 } from 'c/inspectorNativeAuditLogUtils';
+import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { LightningElement } from 'lwc';
 
 const MAX_RENDERED_ROWS = 500;
@@ -18,6 +19,9 @@ const STATUS_CLASS = {
   'Partly failed': 'status-badge status-badge_warn',
   Failed: 'status-badge status-badge_error'
 };
+const PREFS_KEY = 'auditLogs';
+// Dates and search text aren't remembered: a saved date range would go stale.
+const REMEMBERED = ['toolFilter', 'statusFilter', 'onlyMine', 'sectionFilter'];
 const ID_PATTERN = /^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$/;
 
 function isoDay(date) {
@@ -71,7 +75,20 @@ export default class InspectorNativeAuditLogs extends LightningElement {
   _trailLoaded = false;
 
   connectedCallback() {
+    const defaults = {};
+    REMEMBERED.forEach((name) => {
+      defaults[name] = this[name];
+    });
+    Object.assign(this, loadPrefs(PREFS_KEY, defaults));
     this.loadChanges();
+  }
+
+  rememberPrefs() {
+    const values = {};
+    REMEMBERED.forEach((name) => {
+      values[name] = this[name];
+    });
+    savePrefs(PREFS_KEY, values);
   }
 
   handleTabActive(event) {
@@ -128,16 +145,19 @@ export default class InspectorNativeAuditLogs extends LightningElement {
   handleChangesFilter(event) {
     const { name } = event.target.dataset;
     this[name] = event.target.type === 'checkbox' ? event.target.checked : event.detail.value;
+    this.rememberPrefs();
     this.loadChanges();
   }
 
   handleTrailFilter(event) {
     this[event.target.dataset.name] = event.detail.value;
+    this.rememberPrefs();
     this.loadTrail();
   }
 
   handleLocalFilter(event) {
     this[event.target.dataset.name] = event.detail.value ?? event.target.value;
+    this.rememberPrefs();
   }
 
   handleToggleRow(event) {

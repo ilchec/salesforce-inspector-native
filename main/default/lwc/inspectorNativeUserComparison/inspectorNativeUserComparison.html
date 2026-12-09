@@ -64,8 +64,8 @@
     <template for:each={categories} for:item="category">
       <div key={category.name} class="category-section slds-m-top_medium">
         <h3 class="slds-text-heading_small slds-m-bottom_small">{category.name}</h3>
-        <div class="table-container">
-          <table class="slds-table slds-table_cell-buffer slds-table_bordered comparison-table">
+        <c-inspector-native-scroll-area sticky-first-column label={category.name}>
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered comparison-table sin-table sin-sticky-first-column">
             <thead>
               <tr class="slds-line-height_reset">
                 <th scope="col">Item</th>
@@ -89,7 +89,7 @@
               </template>
             </tbody>
           </table>
-        </div>
+        </c-inspector-native-scroll-area>
       </div>
     </template>
   </div>

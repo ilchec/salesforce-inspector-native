@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
   position: relative;
@@ -34,6 +36,7 @@
 .legend {
   font-weight: 700;
   white-space: nowrap;
+  margin-left: 0.25rem;
 }
 
 .status-dot {
@@ -111,10 +114,6 @@
 
 .summary-meta {
   align-self: center;
-}
-
-.table-container {
-  overflow-x: auto;
 }
 
 .risk-table td {

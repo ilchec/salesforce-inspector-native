@@ -10,8 +10,8 @@
   width: 15rem;
   flex-shrink: 0;
   position: sticky;
-  top: 1rem;
-  max-height: calc(100vh - 2rem);
+  top: calc(var(--sin-sticky-top, 0px) + 1rem);
+  max-height: calc(100vh - var(--sin-sticky-top, 0px) - 2rem);
   overflow-y: auto;
 }
 
@@ -30,4 +30,27 @@
 
 .about-panel {
   max-width: 40rem;
+}
+
+.nav-column_collapsed {
+  width: auto;
+}
+
+.nav-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  /* Clear of the column's own scrollbar. */
+  padding: 0 1.25rem 0 0.5rem;
+}
+
+.nav-option {
+  margin-top: 0.75rem;
+  padding: 0 1rem;
+}
+
+/* Read by c/inspectorNativeTableStyles in every tool: custom properties inherit through the tools'
+   shadow trees, so this one class sets the density of all tables. */
+.content-column_compact {
+  --sin-cell-padding-y: 0.0625rem;
+  --sin-table-font-size: 0.75rem;
 }

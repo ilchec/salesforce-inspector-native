@@ -1,0 +1,7 @@
+<template>
+  <div class={frameClass}>
+    <div class="scroller" style={scrollerStyle} tabindex="0" role="region" aria-label={label} onscroll={handleScroll}>
+      <slot onslotchange={handleSlotChange}></slot>
+    </div>
+  </div>
+</template>

@@ -1,14 +1,20 @@
 <template>
   <div class="slds-p-around_medium page-container">
-    <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_info slds-m-bottom_medium" role="alert">
-      <span>
+    <c-inspector-native-intro storage-key="translationFinder">
+      <p slot="summary">
+        Find where a text is used across labels, help text, picklist values and Custom Labels, then jump to where it is translated.
+      </p>
+      <p>
         Scans every custom object/field's label and help text, plus the picklist values (standard or custom) of every object
-        Translation Workbench can translate, and every Custom Label - all live, in one pass, so results can take a moment in a large org. Results are capped at 100.
+        Translation Workbench can translate, and every Custom Label - all live, in one pass, so results can take a moment in a large org.
+        Results are capped at 100.
+      </p>
+      <p class="slds-m-top_x-small">
         Custom Label results link straight to that label's own detail page - add a per-language override there directly.
         Object results link to that object's Setup detail page. Field/Picklist Value results link into Translation
         Workbench itself, where you pick the Setup Component/object/field to enter that translation.
-      </span>
-    </div>
+      </p>
+    </c-inspector-native-intro>
 
     <div class="selector-item search-item">
       <lightning-input
@@ -34,9 +40,9 @@
     <template for:each={groupedResults} for:item="section">
       <div key={section.itemType} class="category-section slds-m-top_medium">
         <h3 class="slds-text-heading_small slds-m-bottom_small">{section.itemType} ({section.count})</h3>
-        <div class="table-container">
+        <c-inspector-native-scroll-area label={section.itemType}>
           <template lwc:if={section.isCustomLabelSection}>
-            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table sin-table">
               <thead>
                 <tr class="slds-line-height_reset">
                   <th scope="col">Value</th>
@@ -48,7 +54,7 @@
               <tbody>
                 <template for:each={section.items} for:item="item">
                   <tr key={item.key}>
-                    <td>{item.matchedText}</td>
+                    <td class="sin-wrap">{item.matchedText}</td>
                     <td>{item.labelName}</td>
                     <td>{item.labelCategory}</td>
                     <td>
@@ -68,7 +74,7 @@
             </table>
           </template>
           <template lwc:elseif={section.isObjectSection}>
-            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table sin-table">
               <thead>
                 <tr class="slds-line-height_reset">
                   <th scope="col">Object Label</th>
@@ -98,7 +104,7 @@
             </table>
           </template>
           <template lwc:else>
-            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table sin-table">
               <thead>
                 <tr class="slds-line-height_reset">
                   <th scope="col">Where</th>
@@ -110,13 +116,13 @@
               <tbody>
                 <template for:each={section.items} for:item="item">
                   <tr key={item.key}>
-                    <td>
+                    <td class="sin-wrap">
                       <div class="where">{item.where}</div>
-                      <div class="slds-text-body_small slds-text-color_weak">{item.whereApiName}</div>
+                      <div class="sin-sub">{item.whereApiName}</div>
                     </td>
-                    <td>
+                    <td class="sin-wrap">
                       <div>{item.matchedText}</div>
-                      <div lwc:if={item.valueApiName} class="slds-text-body_small slds-text-color_weak">API name: {item.valueApiName}</div>
+                      <div lwc:if={item.valueApiName} class="sin-sub">API name: {item.valueApiName}</div>
                     </td>
                     <td lwc:if={section.isFieldSection}>{item.matchedOn}</td>
                     <td>
@@ -135,7 +141,7 @@
               </tbody>
             </table>
           </template>
-        </div>
+        </c-inspector-native-scroll-area>
       </div>
     </template>
   </div>

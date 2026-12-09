@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Less sideways scrolling, and no more accidental "back" from a trackpad swipe.**
+  - While the app is open, a sideways swipe never turns into browser back/forward. Wide tables
+    scroll inside their own area, with a shadow on the edge that has more columns.
+  - Long tables (Permission Risk, Audit Logs, Schema Explorer, FLS Matrix, Picklist Manager, Data
+    Masking) are capped at the window height with a sticky header, so the horizontal scrollbar and
+    column names stay on screen. FLS Matrix, User Comparison and the Data Masking preview keep
+    their first column in place while scrolling sideways.
+  - Fewer, wrapping columns: Permission Risk shows the expiry under "Held For"; Audit Logs puts the
+    user under the date; Schema Explorer shows the API name under the label and the referenced
+    object under the type; User Comparison and Translation Finder wrap long values.
+  - Field Creator turns each field into a card when there isn't room for the table, instead of
+    needing 800 pixels.
+  - "Hide menu" (top of the left menu) gives the tools the full width; "Compact tables" (bottom of
+    the menu) tightens every table. Both are remembered.
+- **Columns menu** in Permission Risk and Schema Explorer to hide columns you don't need.
+- **Filters are remembered** per tool: Permission Risk (thresholds, filters, sort, columns), Audit
+  Logs (tool, status, section, "only mine") and Schema Explorer (last object, columns).
+- **Shorter introductions**: Permission Risk, Impact Analysis and Translation Finder show one line,
+  with the details behind "How this works" (remembered when opened).
+- Filter rows of Permission Risk, Audit Logs and Schema Explorer stay visible while scrolling.
+
 - **New: Impact Analysis covers all metadata the Dependency API tracks, in both directions.** Pick a
   metadata type (Object, Field, Apex Class, Trigger, Flow, Lightning Web Component, Aura Component,
   Visualforce, Custom Label, Static Resource, Lightning Page, Button or Link, Field Set, Validation

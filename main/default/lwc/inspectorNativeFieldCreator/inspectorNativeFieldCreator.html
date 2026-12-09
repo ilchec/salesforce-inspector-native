@@ -59,7 +59,7 @@
       </template>
 
       <template lwc:else>
-        <div class="slds-m-top_medium slds-m-bottom_medium">
+        <div class="slds-m-top_medium slds-m-bottom_medium field-table-container">
           <table class="slds-table slds-table_bordered slds-table_cell-buffer field-table">
             <thead>
               <tr class="slds-line-height_reset">
@@ -93,7 +93,7 @@
                       disabled={isDeploying}
                     ></lightning-button-icon>
                   </td>
-                  <td>
+                  <td data-label="Label">
                     <lightning-input
                       variant="label-hidden"
                       label="Label"
@@ -104,7 +104,7 @@
                       disabled={isDeploying}
                     ></lightning-input>
                   </td>
-                  <td>
+                  <td data-label="API Name (__c)">
                     <lightning-input
                       variant="label-hidden"
                       label="API Name"
@@ -115,7 +115,7 @@
                       disabled={isDeploying}
                     ></lightning-input>
                   </td>
-                  <td>
+                  <td data-label="Type">
                     <lightning-combobox
                       variant="label-hidden"
                       label="Type"

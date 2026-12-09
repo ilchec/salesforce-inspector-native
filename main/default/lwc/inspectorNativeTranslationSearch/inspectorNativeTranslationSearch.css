@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
 }
@@ -11,11 +13,11 @@
   max-width: 60rem;
 }
 
-.table-container {
-  overflow-x: auto;
-}
-
 .results-table th,
 .results-table td {
   white-space: nowrap;
+}
+
+.results-table td.sin-wrap {
+  white-space: normal;
 }

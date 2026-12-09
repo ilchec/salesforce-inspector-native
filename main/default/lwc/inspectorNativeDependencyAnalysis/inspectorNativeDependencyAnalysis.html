@@ -1,8 +1,10 @@
 <template>
   <div class="slds-p-around_medium page-container">
-    <div class="slds-box slds-theme_shade slds-m-bottom_medium intro">
-      <p>
+    <c-inspector-native-intro storage-key="impactAnalysis">
+      <p slot="summary">
         Pick a type and a name to see <strong>where it is used</strong> or <strong>what it uses</strong>. Click any result to open it.
+      </p>
+      <p>
         For a field you also see what works with its object without naming the field: a Flow that creates records there breaks
         when the field becomes required.
       </p>
@@ -11,7 +13,7 @@
         most 2,000 rows per query, and knows less about Flows than about Apex and formulas. "Nothing found" means the API found
         nothing, not that nothing depends on it.
       </p>
-    </div>
+    </c-inspector-native-intro>
 
     <div class="selector-row">
       <lightning-combobox class="selector-type" label="Metadata type" options={typeOptions} value={typeKey} onchange={handleTypeChange}></lightning-combobox>

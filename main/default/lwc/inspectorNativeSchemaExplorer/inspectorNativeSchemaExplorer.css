@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
 }
@@ -12,14 +14,6 @@
 .selector-item {
   width: 20rem;
   max-width: 100%;
-}
-
-/* Same reasoning as every other data table added this session - a horizontal-scroll wrapper
-   contains a wide table on a narrow screen instead of letting it spill past the page. This table
-   has no popup/dropdown cells (unlike the related list's row action menu), so there's no
-   overflow-clipping tradeoff to weigh here. */
-.table-container {
-  overflow-x: auto;
 }
 
 .schema-table th,

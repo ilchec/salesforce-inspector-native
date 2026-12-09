@@ -1,27 +1,30 @@
 <template>
   <div class="slds-p-around_medium page-container">
-    <div class="slds-box slds-theme_shade slds-m-bottom_medium intro">
-      <p>
-        Every active user who holds a <strong>dangerous system permission</strong>, how they got it and for how long.
-        <span class="legend"><span class="status-dot status-dot_red"></span>Red</span>: a non-admin has held a critical or high permission
-        longer than the threshold with no expiry date.
-        <span class="legend"><span class="status-dot status-dot_amber"></span>Amber</span>: worth a look - a non-admin with a powerful
-        permission, a medium one held too long, or a dormant admin.
-        <span class="legend"><span class="status-dot status-dot_green"></span>Green</span>: expected. An account that hasn't logged in
-        for the dormant threshold moves up one colour.
+    <c-inspector-native-intro storage-key="permissionRisk">
+      <p slot="summary">
+        Every active user who holds a <strong>dangerous system permission</strong>, how they got it and for how long, rated
+        <span class="legend"><span class="status-dot status-dot_red"></span>Red</span>,
+        <span class="legend"><span class="status-dot status-dot_amber"></span>Amber</span> or
+        <span class="legend"><span class="status-dot status-dot_green"></span>Green</span>.
       </p>
+      <ul class="slds-list_dotted">
+        <li><strong>Red</strong>: a non-admin has held a critical or high permission longer than the threshold with no expiry date.</li>
+        <li><strong>Amber</strong>: worth a look - a non-admin with a powerful permission, a medium one held too long, or a dormant admin.</li>
+        <li><strong>Green</strong>: expected. An account that hasn't logged in for the dormant threshold moves up one colour.</li>
+      </ul>
       <p class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">
         Admin = the user's profile grants Modify All Data. Salesforce's own system users (Automated Process, Platform Integration
         User, Analytics Cloud users, Chatter Expert) are hidden by default. "Held for" counts from when the assignment was made or last changed
         (Salesforce keeps no original grant date), or from when the user got their profile.
       </p>
-    </div>
+    </c-inspector-native-intro>
 
-    <div class="controls-row">
+    <div class="controls-row sin-sticky-toolbar">
       <lightning-input
         type="number"
         label="Too long after (days)"
         min="1"
+        max="3650"
         value={maxDays}
         data-name="maxDays"
         onchange={handleThresholdChange}
@@ -31,6 +34,7 @@
         type="number"
         label="Dormant after (days)"
         min="1"
+        max="3650"
         value={dormantDays}
         data-name="dormantDays"
         onchange={handleThresholdChange}
@@ -51,6 +55,7 @@
       <div class="control-buttons">
         <lightning-button label="Refresh" icon-name="utility:refresh" onclick={handleRefresh} disabled={isLoading}></lightning-button>
         <lightning-button label="Export CSV" icon-name="utility:download" onclick={handleExport} disabled={isLoading}></lightning-button>
+        <c-inspector-native-column-chooser columns={optionalColumns} ontoggle={handleColumnToggle}></c-inspector-native-column-chooser>
         <a data-id="download-link" class="slds-hide">download</a>
       </div>
     </div>
@@ -88,16 +93,16 @@
         </div>
       </div>
 
-      <div class="table-container slds-m-top_medium">
-        <table class="slds-table slds-table_cell-buffer slds-table_bordered risk-table">
+      <c-inspector-native-scroll-area class="slds-m-top_medium" max-height="70vh" label="Permission grants">
+        <table class="slds-table slds-table_cell-buffer slds-table_bordered risk-table sin-table sin-sticky-header">
           <thead>
             <tr class="slds-line-height_reset">
               <template for:each={columns} for:item="column">
                 <th key={column.name} scope="col" aria-sort={column.ariaSort}>
-                  <button type="button" class="sort-button" data-name={column.name} onclick={handleSort}>{column.label} {column.arrow}</button>
+                  <button lwc:if={column.sortable} type="button" class="sort-button" data-name={column.name} onclick={handleSort}>{column.label} {column.arrow}</button>
+                  <span lwc:else>{column.label}</span>
                 </th>
               </template>
-              <th scope="col">Why</th>
             </tr>
           </thead>
           <tbody>
@@ -109,9 +114,9 @@
                 </td>
                 <td>
                   <a href={row.userUrl} target="_blank">{row.fullName}</a>
-                  <div class="slds-text-body_small slds-text-color_weak">{row.username}</div>
+                  <div class="sin-sub">{row.username}</div>
                 </td>
-                <td>
+                <td lwc:if={show.profile}>
                   {row.profileText}
                   <span lwc:if={row.isAdmin} class="slds-badge slds-m-left_xx-small">{row.adminText}</span>
                 </td>
@@ -119,30 +124,33 @@
                   {row.permissionLabel}
                   <div><span class={row.severityClass}>{row.severity}</span></div>
                 </td>
-                <td>
+                <td lwc:if={show.source}>
                   {row.sourceName}
-                  <div class="slds-text-body_small slds-text-color_weak">{row.sourceType}</div>
+                  <div class="sin-sub">{row.sourceType}</div>
                 </td>
-                <td>
+                <td lwc:if={show.daysHeld}>
                   {row.heldForText}
-                  <div class="slds-text-body_small slds-text-color_weak">
-                    <lightning-formatted-date-time value={row.heldSince} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                  <div class="sin-sub">
+                    since <lightning-formatted-date-time value={row.heldSince} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                  </div>
+                  <div class="sin-sub">
+                    <template lwc:if={row.expirationDate}>
+                      expires <lightning-formatted-date-time value={row.expirationDate} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
+                    </template>
+                    <template lwc:else>no expiry</template>
                   </div>
                 </td>
-                <td>
-                  <lightning-formatted-date-time value={row.expirationDate} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
-                </td>
-                <td>
+                <td lwc:if={show.lastLogin}>
                   {row.lastLoginText}
                   <lightning-formatted-date-time value={row.lastLoginDate} year="numeric" month="short" day="numeric"></lightning-formatted-date-time>
                 </td>
-                <td class="reason-cell">{row.reasonText}</td>
+                <td lwc:if={show.reason} class="reason-cell">{row.reasonText}</td>
               </tr>
             </template>
           </tbody>
         </table>
         <p lwc:if={hasNoRows} class="slds-text-color_weak slds-p-around_small">No grants match these filters.</p>
-      </div>
+      </c-inspector-native-scroll-area>
 
       <div class="slds-m-top_medium">
         <lightning-button variant="base" label={permissionListToggleLabel} onclick={handleTogglePermissionList}></lightning-button>

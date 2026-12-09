@@ -1,8 +1,13 @@
 import { graphql, gql } from 'lightning/graphql';
 import { NavigationMixin } from 'lightning/navigation';
+import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { LightningElement, wire } from 'lwc';
 
 const SETTINGS_NAV_NAME = 'settings';
+const PREFS_KEY = 'app';
+const DEFAULT_PREFS = { isNavCollapsed: false, isCompact: false };
+// Lightning Experience's fixed global header and app tab bar.
+const FIXED_HEADER_SELECTORS = ['#oneHeader', '.oneAppNavContainer'];
 const ABOUT_NAV_NAME = 'about';
 
 // Bump this by hand alongside any deploy-worthy change - the whole point is a glance at the nav
@@ -69,6 +74,10 @@ const TAB_CONFIG_QUERY = gql`
  *
  * "Tab Settings" links to the custom metadata type in Setup. "About" is static text; the version
  * also shows below the nav (appVersion).
+ *
+ * The menu can be hidden for more room, and "Compact tables" tightens every tool's tables; both are
+ * remembered in the browser. While the app is open, sideways overscroll on the page is switched off
+ * so a trackpad swipe across a wide table can't trigger the browser's back/forward navigation.
  * @alias InspectorNativeApp
  * @extends LightningElement
  * @hideconstructor
@@ -79,7 +88,91 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
   configErrorText;
   appVersion = APP_VERSION;
 
+  isNavCollapsed = DEFAULT_PREFS.isNavCollapsed;
+  isCompact = DEFAULT_PREFS.isCompact;
+
   _enabledByDeveloperName = {};
+  _previousOverscroll;
+  _stickyTopMeasured = false;
+  _onResize;
+
+  connectedCallback() {
+    const prefs = loadPrefs(PREFS_KEY, DEFAULT_PREFS);
+    this.isNavCollapsed = prefs.isNavCollapsed;
+    this.isCompact = prefs.isCompact;
+    this.setPageOverscroll(true);
+    this._onResize = () => this.measureStickyTop();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  renderedCallback() {
+    if (!this._stickyTopMeasured) {
+      this._stickyTopMeasured = true;
+      this.measureStickyTop();
+    }
+  }
+
+  disconnectedCallback() {
+    this.setPageOverscroll(false);
+    window.removeEventListener('resize', this._onResize);
+  }
+
+  // Lightning's header and tab bar are fixed over the page, so anything sticky (the nav, a tool's
+  // toolbar) has to stop below them. Their height differs by org (a sandbox banner adds a row), so it
+  // is measured; tools read it as --sin-sticky-top. Not found (a different shell): stick at the top.
+  measureStickyTop() {
+    let bottom = 0;
+    try {
+      FIXED_HEADER_SELECTORS.forEach((selector) => {
+        const element = document.querySelector(selector);
+        if (element && getComputedStyle(element).position === 'fixed') {
+          bottom = Math.max(bottom, element.getBoundingClientRect().bottom);
+        }
+      });
+    } catch {
+      bottom = 0;
+    }
+    this.template.host.style.setProperty('--sin-sticky-top', `${Math.round(bottom)}px`);
+  }
+
+  // A wide table can make the page itself scroll sideways (the record grid has no scroll wrapper of its
+  // own, so its dropdowns aren't clipped); at the page's edge the browser would turn the swipe into
+  // back/forward. Restored when the app closes, so the rest of Lightning keeps its usual behaviour.
+  setPageOverscroll(isAppOpen) {
+    try {
+      const style = document.documentElement.style;
+      if (isAppOpen) {
+        this._previousOverscroll = style.overscrollBehaviorX;
+        style.overscrollBehaviorX = 'none';
+      } else {
+        style.overscrollBehaviorX = this._previousOverscroll || '';
+      }
+    } catch {
+      // The page's root element isn't reachable here: tables still contain their own swipes.
+    }
+  }
+
+  rememberPrefs() {
+    savePrefs(PREFS_KEY, { isNavCollapsed: this.isNavCollapsed, isCompact: this.isCompact });
+  }
+
+  get layoutClass() {
+    return this.isNavCollapsed ? 'app-layout app-layout_collapsed' : 'app-layout';
+  }
+
+  get contentClass() {
+    return this.isCompact ? 'content-column content-column_compact' : 'content-column';
+  }
+
+  handleToggleNav() {
+    this.isNavCollapsed = !this.isNavCollapsed;
+    this.rememberPrefs();
+  }
+
+  handleCompactChange(event) {
+    this.isCompact = event.target.checked;
+    this.rememberPrefs();
+  }
 
   @wire(graphql, { query: TAB_CONFIG_QUERY })
   wiredTabConfig({ data, errors }) {

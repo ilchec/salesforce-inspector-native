@@ -88,8 +88,8 @@
         No permission sets selected - use "Select Permission Sets" above to choose which ones to show.
       </p>
 
-      <div lwc:if={visiblePermissionSets.length} class="table-container">
-        <table class="slds-table slds-table_cell-buffer matrix-table">
+      <c-inspector-native-scroll-area lwc:if={visiblePermissionSets.length} max-height="70vh" sticky-first-column label="Field access matrix">
+        <table class="slds-table slds-table_cell-buffer matrix-table sin-table">
           <thead>
             <tr class="slds-line-height_reset">
               <th scope="col" class="matrix-field-col">Field</th>
@@ -213,7 +213,7 @@
             </template>
           </tbody>
         </table>
-      </div>
+      </c-inspector-native-scroll-area>
       </template>
     </template>
   </div>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>A tool's introduction: one summary line always shown, details behind a 'How this works' toggle that is remembered. Internal helper component.</description>
+</LightningComponentBundle>

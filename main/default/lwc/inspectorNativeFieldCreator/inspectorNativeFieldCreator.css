@@ -13,8 +13,44 @@
   max-width: 100%;
 }
 
-.field-table {
-  min-width: 50rem;
+/* Below 50rem of room the table can't show its inputs side by side, so each field becomes a card
+   with its labels (data-label) shown above the inputs - no sideways scrolling. The table isn't put
+   in a scroll wrapper: the Type combobox's dropdown would be clipped by it. */
+.field-table-container {
+  container-type: inline-size;
+}
+
+@container (max-width: 50rem) {
+  .field-table thead {
+    display: none;
+  }
+
+  .field-table,
+  .field-table tbody,
+  .field-table tr,
+  .field-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .field-table tr {
+    border: 1px solid #dddbda;
+    border-radius: 0.25rem;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  .field-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: #444444;
+    margin-bottom: 0.125rem;
+  }
+
+  .field-table .row-actions-col {
+    width: 100%;
+  }
 }
 
 .field-table th,

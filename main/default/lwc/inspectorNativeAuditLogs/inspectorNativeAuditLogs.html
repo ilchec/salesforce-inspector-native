@@ -6,7 +6,7 @@
           Every save made through this app's tools: records saved, deleted or masked, fields created, picklists edited, field access and
           permission assignments changed. You see your own changes; the Admin permission set shows everyone's.
         </p>
-        <div class="controls-row">
+        <div class="controls-row sin-sticky-toolbar">
           <lightning-input type="date" label="From" value={changesFrom} data-name="changesFrom" onchange={handleChangesFilter} class="control"></lightning-input>
           <lightning-input type="date" label="To" value={changesTo} data-name="changesTo" onchange={handleChangesFilter} class="control"></lightning-input>
           <lightning-combobox label="Tool" options={toolOptions} value={toolFilter} data-name="toolFilter" onchange={handleChangesFilter} class="control-wide"></lightning-combobox>
@@ -27,13 +27,12 @@
         </div>
 
         <p class="slds-text-body_small slds-m-top_small">{changesCountText}</p>
-        <div class="table-wrapper">
-          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout">
+        <c-inspector-native-scroll-area class="table-wrapper" max-height="70vh" label="Inspector changes">
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout sin-table sin-sticky-header">
             <thead>
               <tr class="slds-line-height_reset">
                 <th scope="col" class="col-toggle"><span class="slds-assistive-text">Details</span></th>
-                <th scope="col" class="col-date">Date</th>
-                <th scope="col">User</th>
+                <th scope="col" class="col-date">Date / User</th>
                 <th scope="col">Tool</th>
                 <th scope="col">Action</th>
                 <th scope="col" class="col-wide">Target</th>
@@ -52,8 +51,10 @@
                       onclick={handleToggleRow}
                     ></lightning-button-icon>
                   </td>
-                  <td><lightning-formatted-date-time value={row.createdDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time></td>
-                  <td class="slds-truncate"><a href={row.userUrl} target="_blank" rel="noopener">{row.userName}</a></td>
+                  <td>
+                    <lightning-formatted-date-time value={row.createdDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                    <div class="slds-truncate sin-sub"><a href={row.userUrl} target="_blank" rel="noopener">{row.userName}</a></div>
+                  </td>
                   <td class="slds-truncate">{row.tool}</td>
                   <td class="slds-truncate">{row.action}</td>
                   <td class="slds-truncate" title={row.target}>{row.target}</td>
@@ -61,7 +62,7 @@
                 </tr>
                 <tr lwc:if={row.isExpanded} key={row.detailKey} class="detail-row">
                   <td></td>
-                  <td colspan="6">
+                  <td colspan="5">
                     <p class="slds-text-body_small slds-m-bottom_x-small">
                       <a href={row.logUrl} target="_blank" rel="noopener">{row.name}</a> · {row.summary}
                       <span lwc:if={row.detailsTruncated}> · Only the first {row.items.length} items were kept.</span>
@@ -93,14 +94,14 @@
             </tbody>
           </table>
           <p lwc:if={hasNoChanges} class="slds-text-color_weak slds-p-around_small">No changes in this period.</p>
-        </div>
+        </c-inspector-native-scroll-area>
       </lightning-tab>
 
       <lightning-tab label="Setup Audit Trail" value="trail" onactive={handleTabActive}>
         <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
           Salesforce's record of Setup changes by anyone, from any tool, for the last 180 days. Needs View Setup and Configuration.
         </p>
-        <div class="controls-row">
+        <div class="controls-row sin-sticky-toolbar">
           <lightning-input type="date" label="From" value={trailFrom} min={trailMinDate} data-name="trailFrom" onchange={handleTrailFilter} class="control"></lightning-input>
           <lightning-input type="date" label="To" value={trailTo} data-name="trailTo" onchange={handleTrailFilter} class="control"></lightning-input>
           <lightning-combobox label="Section" options={sectionOptions} value={sectionFilter} data-name="sectionFilter" onchange={handleTrailFilter} class="control-wide"></lightning-combobox>
@@ -119,12 +120,11 @@
         </div>
 
         <p class="slds-text-body_small slds-m-top_small">{trailCountText}</p>
-        <div class="table-wrapper">
-          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout">
+        <c-inspector-native-scroll-area class="table-wrapper" max-height="70vh" label="Setup Audit Trail">
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout sin-table sin-sticky-header">
             <thead>
               <tr class="slds-line-height_reset">
-                <th scope="col" class="col-date">Date</th>
-                <th scope="col">User</th>
+                <th scope="col" class="col-date">Date / User</th>
                 <th scope="col">Section</th>
                 <th scope="col" class="col-wider">Details</th>
               </tr>
@@ -132,10 +132,12 @@
             <tbody>
               <template for:each={visibleTrail} for:item="row">
                 <tr key={row.id}>
-                  <td><lightning-formatted-date-time value={row.createdDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time></td>
-                  <td class="slds-truncate">
-                    <a href={row.userUrl} target="_blank" rel="noopener">{row.userName}</a>
-                    <span lwc:if={row.delegateUser} class="slds-text-color_weak"> (as {row.delegateUser})</span>
+                  <td>
+                    <lightning-formatted-date-time value={row.createdDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                    <div class="slds-truncate sin-sub">
+                      <a href={row.userUrl} target="_blank" rel="noopener">{row.userName}</a>
+                      <span lwc:if={row.delegateUser}> (as {row.delegateUser})</span>
+                    </div>
                   </td>
                   <td class="slds-truncate" title={row.section}>{row.section}</td>
                   <td class="wrap-cell">{row.display}</td>
@@ -144,7 +146,7 @@
             </tbody>
           </table>
           <p lwc:if={hasNoTrail} class="slds-text-color_weak slds-p-around_small">No Setup changes in this period.</p>
-        </div>
+        </c-inspector-native-scroll-area>
       </lightning-tab>
     </lightning-tabset>
 

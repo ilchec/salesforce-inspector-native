@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
 }
@@ -21,14 +23,8 @@
   background: var(--lwc-colorBackgroundAlt, #ffffff);
 }
 
-/* Both axes scroll, capped to a fixed viewport height - unlike the related list's own table, no
-   cell here ever opens a popup/dropdown that an overflow ancestor could clip (just plain
-   checkboxes), so there's no tradeoff to weigh in choosing this. */
-.table-container {
-  overflow: auto;
-  max-height: 32rem;
-}
-
+/* The table sits in a c-inspector-native-scroll-area capped at 70vh: both axes scroll there. No cell
+   opens a dropdown an overflow ancestor could clip (just plain checkboxes). */
 .matrix-table th,
 .matrix-table td {
   white-space: nowrap;

@@ -44,8 +44,8 @@
 
       <p lwc:if={hasNoValues} class="slds-text-color_weak slds-p-around_small">This field has no values yet.</p>
 
-      <div lwc:if={values.length} class="table-container">
-        <table class="slds-table slds-table_cell-buffer slds-table_bordered values-table">
+      <c-inspector-native-scroll-area lwc:if={values.length} max-height="70vh" label="Picklist values">
+        <table class="slds-table slds-table_cell-buffer slds-table_bordered values-table sin-table sin-sticky-header">
           <thead>
             <tr class="slds-line-height_reset">
               <th scope="col" class="order-col"><span class="slds-assistive-text">Reorder</span></th>
@@ -106,7 +106,7 @@
             </template>
           </tbody>
         </table>
-      </div>
+      </c-inspector-native-scroll-area>
 
       <div class="selector-row slds-m-top_medium">
         <div class="selector-item">

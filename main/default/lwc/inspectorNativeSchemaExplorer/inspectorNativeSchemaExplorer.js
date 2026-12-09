@@ -1,8 +1,19 @@
 import getQueryableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getQueryableObjects';
 import { buildFieldRows, buildFieldSetupUrl, filterFieldRows } from 'c/inspectorNativeSchemaExplorerUtils';
 import { NavigationMixin } from 'lightning/navigation';
+import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
+
+const PREFS_KEY = 'schemaExplorer';
+// Columns the Columns menu can hide. Label/API name and Type/References are always shown.
+const OPTIONAL_COLUMNS = [
+  { name: 'required', label: 'Required' },
+  { name: 'unique', label: 'Unique' },
+  { name: 'externalId', label: 'External ID' },
+  { name: 'createable', label: 'Createable' },
+  { name: 'updateable', label: 'Updateable' }
+];
 
 /**
  * Schema Explorer tab: every field of an object - label, API name, type, required, unique,
@@ -18,9 +29,42 @@ export default class InspectorNativeSchemaExplorer extends NavigationMixin(Light
   errorText;
   searchTerm = '';
 
+  hiddenColumns = [];
+
   _objectOptions = [];
   _selectedObjectApiName;
   _objectInfo;
+
+  // The last object and the hidden columns are remembered.
+  connectedCallback() {
+    const prefs = loadPrefs(PREFS_KEY, { objectApiName: '', hiddenColumns: [] });
+    this.hiddenColumns = prefs.hiddenColumns;
+    this._selectedObjectApiName = prefs.objectApiName || undefined;
+  }
+
+  rememberPrefs() {
+    savePrefs(PREFS_KEY, { objectApiName: this._selectedObjectApiName || '', hiddenColumns: this.hiddenColumns });
+  }
+
+  get optionalColumns() {
+    return OPTIONAL_COLUMNS.map((column) => ({ ...column, visible: !this.hiddenColumns.includes(column.name) }));
+  }
+
+  get show() {
+    const show = {};
+    OPTIONAL_COLUMNS.forEach((column) => {
+      show[column.name] = !this.hiddenColumns.includes(column.name);
+    });
+    return show;
+  }
+
+  handleColumnToggle(event) {
+    const name = event.detail.name;
+    this.hiddenColumns = this.hiddenColumns.includes(name)
+      ? this.hiddenColumns.filter((hidden) => hidden !== name)
+      : [...this.hiddenColumns, name];
+    this.rememberPrefs();
+  }
 
   @wire(getQueryableObjects)
   wiredObjects({ data, error }) {
@@ -97,6 +141,7 @@ export default class InspectorNativeSchemaExplorer extends NavigationMixin(Light
     this._objectInfo = undefined;
     this.searchTerm = '';
     this.errorText = undefined;
+    this.rememberPrefs();
   }
 
   handleSearchChange(event) {

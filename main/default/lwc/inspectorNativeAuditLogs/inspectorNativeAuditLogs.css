@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
   position: relative;
@@ -29,7 +31,6 @@
 
 .table-wrapper {
   margin-top: 0.5rem;
-  overflow-x: auto;
 }
 
 .col-toggle {

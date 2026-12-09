@@ -1,0 +1,62 @@
+/* Shared by the tool tables. Import into a component's CSS with:
+     @import 'c/inspectorNativeTableStyles';
+   then add the classes to its <table>. */
+
+/* Density. The app shell's "Compact tables" switch sets these custom properties; they inherit
+   into every tool, so one switch changes all tables. */
+.sin-table th,
+.sin-table td {
+  padding-top: var(--sin-cell-padding-y, 0.25rem);
+  padding-bottom: var(--sin-cell-padding-y, 0.25rem);
+  font-size: var(--sin-table-font-size, inherit);
+}
+
+/* Header row stays on top while the rows scroll (needs a c-inspector-native-scroll-area with a
+   max-height around the table). */
+.sin-sticky-header thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f3f3f3;
+}
+
+/* First column stays put while the other columns scroll sideways. The cell gets its own
+   background, so a row colour has to be set on the cell too (see --sin-row-background). */
+.sin-sticky-first-column th:first-child,
+.sin-sticky-first-column td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sin-row-background, #ffffff);
+  box-shadow: inset -1px 0 0 #dddbda;
+}
+
+.sin-sticky-first-column thead th:first-child {
+  z-index: 3;
+  background: #f3f3f3;
+}
+
+/* A cell whose text wraps instead of widening the table. */
+.sin-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+  max-width: 28rem;
+}
+
+/* Secondary line under a cell's main value (an API name under a label, an email under a name). */
+.sin-sub {
+  font-size: 0.75rem;
+  color: #706e6b;
+}
+
+/* A tool's filter and button row stays on screen while its results scroll past, just below
+   Lightning's fixed header (--sin-sticky-top is measured by the app shell). */
+.sin-sticky-toolbar {
+  position: sticky;
+  top: var(--sin-sticky-top, 0px);
+  z-index: 5;
+  background: #ffffff;
+  padding-bottom: 0.5rem;
+  box-shadow: 0 1px 0 #e5e5e5;
+}

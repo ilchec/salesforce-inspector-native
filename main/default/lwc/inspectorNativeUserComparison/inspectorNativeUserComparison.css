@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
 }
@@ -72,28 +74,27 @@
   max-width: 60rem;
 }
 
-.table-container {
-  overflow-x: auto;
+/* Every category is its own table; fixed layout with the same column shares keeps the user columns
+   aligned across tables. Long values wrap instead of widening the table; below 36rem it scrolls,
+   with the Item column staying put. */
+.comparison-table {
+  table-layout: fixed;
+  min-width: 36rem;
 }
 
 .comparison-table th,
 .comparison-table td {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-/* Every category is its own table; shared minimum column widths keep the user columns aligned
-   across tables unless a label is longer than the minimum. */
 .comparison-table th:first-child,
 .comparison-table td:first-child {
-  min-width: 20rem;
-}
-
-.comparison-table th:not(:first-child),
-.comparison-table td:not(:first-child) {
-  min-width: 12rem;
+  width: 40%;
 }
 
 .comparison-row_different {
-  background: var(--lwc-colorBackgroundHint, #fdf4e7);
+  --sin-row-background: var(--lwc-colorBackgroundHint, #fdf4e7);
+  background: var(--sin-row-background);
 }
 
