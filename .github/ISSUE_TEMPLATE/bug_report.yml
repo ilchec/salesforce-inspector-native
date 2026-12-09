@@ -1,0 +1,94 @@
+name: Bug report
+description: Something in a tool doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't paste session IDs, record data or anything else
+        sensitive from your org. For a security problem, use
+        [private vulnerability reporting](https://github.com/ilchec/salesforce-inspector-native/security/advisories/new)
+        instead of an issue.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - Create Records
+        - Data Export & Query
+        - Data Masking
+        - Schema Explorer
+        - Relationship Map
+        - Field Creator
+        - Picklist Manager
+        - Impact Analysis
+        - Translation Finder
+        - Permissions and Groups
+        - FLS Matrix
+        - Org Chart
+        - Record Access Inspector
+        - User Comparison
+        - Permission Risk
+        - Limits and Licenses
+        - App shell / navigation / Tab Settings
+        - Deployment or permission sets
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown below the navigation in the app, e.g. 0.9.0.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Field Creator
+        2. Pick Account, add a Text field...
+        3. Click Review Fields
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: The exact error text helps a lot. Screenshots are welcome (blur any data).
+    validations:
+      required: true
+  - type: dropdown
+    id: org-type
+    attributes:
+      label: Org type
+      options:
+        - Production
+        - Sandbox
+        - Developer Edition
+        - Scratch org
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: org-features
+    attributes:
+      label: Relevant org features
+      description: For example Person Accounts, multi-currency, Translation Workbench, Shield.
+  - type: dropdown
+    id: permissions
+    attributes:
+      label: Permission sets assigned to the user
+      multiple: true
+      options:
+        - Salesforce Inspector Native
+        - Salesforce Inspector Native Admin
+        - System Administrator profile
+        - Not sure

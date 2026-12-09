@@ -1,0 +1,39 @@
+name: Release
+
+# Push a tag like v0.10.0 to publish a GitHub release. The notes are the "## 0.10.0" section of
+# CHANGELOG.md, and the tag must match APP_VERSION in inspectorNativeApp.js.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version and extract release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          app_version=$(grep -oP "APP_VERSION = '\K[^']+" main/default/lwc/inspectorNativeApp/inspectorNativeApp.js)
+          if [ "$app_version" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $app_version"
+            exit 1
+          fi
+          awk -v v="$version" '
+            $0 ~ "^## " v "( |$)" { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::No '## $version' section in CHANGELOG.md"
+            exit 1
+          fi
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
