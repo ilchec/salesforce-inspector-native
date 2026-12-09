@@ -3,8 +3,27 @@
  * result's link.
  */
 
+const compareText = (a, b) => (a || '').localeCompare(b || '');
+
+// Object, then field, then text: every match on one field sits together.
+function compareResults(a, b) {
+  return compareText(a.objectLabel, b.objectLabel) || compareText(a.fieldLabel, b.fieldLabel) || compareText(a.matchedText, b.matchedText);
+}
+
 /**
- * Groups results into one section per itemType, sorted by type, each sorted by matchedText.
+ * Where a result lives, for display: "Account › Clean Status" with "Account.CleanStatus" under it,
+ * and a picklist value's API name when it differs from the label ("Active" could be stored as "A").
+ */
+export function describeLocation(result) {
+  const where = [result.objectLabel, result.fieldLabel].filter(Boolean).join(' › ');
+  const whereApiName = [result.objectApiName, result.fieldApiName].filter(Boolean).join('.');
+  const valueApiName = result.valueApiName && result.valueApiName !== result.matchedText ? result.valueApiName : undefined;
+  return { where, whereApiName, valueApiName };
+}
+
+/**
+ * Groups results into one section per itemType, sorted by type, each sorted by object, field and
+ * matchedText.
  */
 export function groupResultsByType(results) {
   const byType = new Map();
@@ -18,7 +37,7 @@ export function groupResultsByType(results) {
   return [...byType.entries()]
     .map(([itemType, items]) => ({
       itemType,
-      items: [...items].sort((a, b) => a.matchedText.localeCompare(b.matchedText)),
+      items: [...items].sort(compareResults),
       count: items.length
     }))
     .sort((a, b) => a.itemType.localeCompare(b.itemType));

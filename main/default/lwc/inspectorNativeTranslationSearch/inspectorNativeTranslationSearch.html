@@ -2,8 +2,8 @@
   <div class="slds-p-around_medium page-container">
     <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_info slds-m-bottom_medium" role="alert">
       <span>
-        Scans every custom object/field's label and help text, plus every picklist field's values (standard or custom), and
-        every Custom Label - all live, in one pass, so results can take a moment in a large org. Results are capped at 100.
+        Scans every custom object/field's label and help text, plus the picklist values (standard or custom) of every object
+        Translation Workbench can translate, and every Custom Label - all live, in one pass, so results can take a moment in a large org. Results are capped at 100.
         Custom Label results link straight to that label's own detail page - add a per-language override there directly.
         Object results link to that object's Setup detail page. Field/Picklist Value results link into Translation
         Workbench itself, where you pick the Setup Component/object/field to enter that translation.
@@ -101,20 +101,24 @@
             <table class="slds-table slds-table_cell-buffer slds-table_bordered results-table">
               <thead>
                 <tr class="slds-line-height_reset">
+                  <th scope="col">Where</th>
                   <th scope="col">Matched Text</th>
-                  <th scope="col">Matched On</th>
-                  <th scope="col">Object</th>
-                  <th scope="col">Field</th>
+                  <th scope="col" lwc:if={section.isFieldSection}>Matched On</th>
                   <th scope="col"></th>
                 </tr>
               </thead>
               <tbody>
                 <template for:each={section.items} for:item="item">
                   <tr key={item.key}>
-                    <td>{item.matchedText}</td>
-                    <td>{item.matchedOn}</td>
-                    <td>{item.objectLabel} ({item.objectApiName})</td>
-                    <td>{item.fieldLabel} ({item.fieldApiName})</td>
+                    <td>
+                      <div class="where">{item.where}</div>
+                      <div class="slds-text-body_small slds-text-color_weak">{item.whereApiName}</div>
+                    </td>
+                    <td>
+                      <div>{item.matchedText}</div>
+                      <div lwc:if={item.valueApiName} class="slds-text-body_small slds-text-color_weak">API name: {item.valueApiName}</div>
+                    </td>
+                    <td lwc:if={section.isFieldSection}>{item.matchedOn}</td>
                     <td>
                       <button
                         lwc:if={item.setupUrl}

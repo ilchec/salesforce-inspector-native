@@ -13,7 +13,8 @@ private class InspectorNativeDependencyAnalysisTest {
             '{"MetadataComponentId":"01p000000000001","MetadataComponentName":"MyClass","MetadataComponentType":"ApexClass",' +
             '"RefMetadataComponentId":"01I000000000001","RefMetadataComponentName":"Thing","RefMetadataComponentType":"CustomObject"}]}';
         String componentBody = '{"records":[{"Id":"01p000000000001","Name":"MyClass","NamespacePrefix":null},{"Id":"01p000000000002","Name":"Other","NamespacePrefix":"ns"}]}';
-        String flowVersionBody = '{"records":[{"Id":"301000000000001"},{"Id":"301000000000002"}]}';
+        String customFieldBody = '{"records":[{"Id":"00N000000000001AAA","TableEnumOrId":"01I000000000001AAA"}]}';
+        String flowVersionBody ='{"records":[{"Id":"301000000000001"},{"Id":"301000000000002"}]}';
 
         public HttpResponse respond(HttpRequest request) {
             String query = EncodingUtil.urlDecode(request.getEndpoint().substringAfter('?q='), 'UTF-8');
@@ -22,6 +23,15 @@ private class InspectorNativeDependencyAnalysisTest {
             response.setStatusCode(200);
             if (query.contains('FROM MetadataComponentDependency')) {
                 response.setBody(dependencyBody);
+            } else if (query.contains('FROM CustomField')) {
+                if (customFieldBody == null) {
+                    response.setStatusCode(403);
+                    response.setBody('[{"message":"Insufficient access"}]');
+                } else {
+                    response.setBody(customFieldBody);
+                }
+            } else if (query.contains('FROM EntityDefinition WHERE DurableId IN')) {
+                response.setBody('{"records":[{"DurableId":"01I000000000001","QualifiedApiName":"Thing__c"}]}');
             } else if (query.contains('FROM EntityDefinition')) {
                 response.setBody(entityBody);
             } else if (query.contains('FROM FieldDefinition')) {
@@ -148,6 +158,32 @@ private class InspectorNativeDependencyAnalysisTest {
         String query = mock.dependencyQuery();
         Assert.isTrue(query.contains('MetadataComponentId IN'), '"Uses" looks up the referencing side');
         Assert.isTrue(query.contains('301000000000001') && query.contains('301000000000002'), 'Every version is included');
+    }
+
+    @IsTest
+    static void shouldNameTheFieldsObject_WhenAFlowUsesACustomField() {
+        setUpMock();
+
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.AnalysisResult result = InspectorNativeDependencyAnalysis.analyze('Flow', '["300000000000001"]', null, null, 'uses');
+        Test.stopTest();
+
+        Assert.areEqual('Thing__c', result.dependencies[0].refComponentObject, 'The field\'s custom object Id is turned into its API name');
+        Assert.isNull(result.dependencies[1].refComponentObject, 'Objects themselves need no object name');
+        Assert.isNull(result.dependencies[0].componentObject, 'A Flow has no object');
+    }
+
+    @IsTest
+    static void shouldKeepBareNames_WhenTheObjectLookupIsRefused() {
+        DispatchingMock mock = setUpMock();
+        mock.customFieldBody = null;
+
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.AnalysisResult result = InspectorNativeDependencyAnalysis.analyze('Flow', '["300000000000001"]', null, null, 'uses');
+        Test.stopTest();
+
+        Assert.areEqual(2, result.dependencies.size(), 'The dependencies still come back');
+        Assert.isNull(result.dependencies[0].refComponentObject, 'Without access the field keeps its bare name');
     }
 
     @IsTest

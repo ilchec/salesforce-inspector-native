@@ -1,4 +1,4 @@
-import { buildResultSetupUrl, groupResultsByType } from 'c/inspectorNativeTranslationSearchUtils';
+import { buildResultSetupUrl, describeLocation, groupResultsByType } from 'c/inspectorNativeTranslationSearchUtils';
 
 describe('groupResultsByType', () => {
   it('groups results into one section per itemType, sorted by type', () => {
@@ -59,5 +59,24 @@ describe('buildResultSetupUrl', () => {
 
   it('returns undefined for missing input', () => {
     expect(buildResultSetupUrl(undefined)).toBeUndefined();
+  });
+});
+
+describe('Translation Finder locations', () => {
+  const active = (objectLabel, fieldLabel, extra = {}) => ({ itemType: 'Picklist Value', matchedText: 'Active', objectLabel, fieldLabel, ...extra });
+
+  it('keeps every match on one field together, by object then field', () => {
+    const [section] = groupResultsByType([active('Lead', 'Status'), active('Account', 'Type'), active('Account', 'Clean Status')]);
+    expect(section.items.map((item) => `${item.objectLabel} › ${item.fieldLabel}`)).toEqual(['Account › Clean Status', 'Account › Type', 'Lead › Status']);
+  });
+
+  it('describes where a result lives, with API names', () => {
+    const location = describeLocation(active('Account', 'Clean Status', { objectApiName: 'Account', fieldApiName: 'CleanStatus', valueApiName: 'Acknowledged' }));
+    expect(location).toEqual({ where: 'Account › Clean Status', whereApiName: 'Account.CleanStatus', valueApiName: 'Acknowledged' });
+  });
+
+  it('hides a value API name that equals its label, and handles objects alone', () => {
+    expect(describeLocation(active('Account', 'Type', { valueApiName: 'Active' })).valueApiName).toBeUndefined();
+    expect(describeLocation({ objectLabel: 'Thing', objectApiName: 'Thing__c' })).toEqual({ where: 'Thing', whereApiName: 'Thing__c', valueApiName: undefined });
   });
 });

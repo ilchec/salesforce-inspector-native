@@ -119,4 +119,31 @@ private class InspectorNativeTranslationSearchTest {
         System.assert(InspectorNativeTranslationSearch.isApiNamePicklist('SobjectType'));
         System.assert(!InspectorNativeTranslationSearch.isApiNamePicklist('Industry'));
     }
+
+    @IsTest
+    static void shouldSkipNonTranslatableObjects_WhenSearchingPicklistValues() {
+        InspectorNativeTranslationSearch.cachedApiSessionId = 'test-session-id';
+        Test.setMock(HttpCalloutMock.class, new EmptyToolingMock());
+        InspectorNativeTranslationSearch.customizableObjectsForTest = new Set<String>{ 'account' };
+
+        Test.startTest();
+        List<InspectorNativeTranslationSearch.SearchResult> results = InspectorNativeTranslationSearch.search('Active');
+        Test.stopTest();
+
+        for (InspectorNativeTranslationSearch.SearchResult result : results) {
+            Assert.isTrue(
+                result.itemType == 'Custom Label' || result.objectApiName == 'Account',
+                'Only translatable objects are scanned, found ' + result.objectApiName
+            );
+        }
+    }
+
+    private class EmptyToolingMock implements HttpCalloutMock {
+        public HttpResponse respond(HttpRequest request) {
+            HttpResponse response = new HttpResponse();
+            response.setStatusCode(200);
+            response.setBody('{"records":[]}');
+            return response;
+        }
+    }
 }

@@ -124,6 +124,13 @@ describe('buildSections', () => {
     expect(section.groups[0]).toMatchObject({ label: 'Fields', count: 1 });
     expect(section.groups[0].items[0]).toMatchObject({ name: 'Rating', type: 'CustomField' });
   });
+
+  it('names a field with its object, keeping same-named fields apart', () => {
+    const contactLevel = { ...flowRow(1), refComponentObject: 'Contact', refComponentName: 'Level' };
+    const leadLevel = { ...flowRow(1), refComponentId: '00N000000000002AAA', refComponentObject: 'Lead', refComponentName: 'Level' };
+    const [section] = buildSections([contactLevel, leadLevel], { typeKey: 'Flow', direction: 'uses', subjectLabel: 'Create Thing' });
+    expect(section.groups[0].items.map((item) => item.name)).toEqual(['Contact.Level', 'Lead.Level']);
+  });
 });
 
 describe('filterSections and CSV', () => {

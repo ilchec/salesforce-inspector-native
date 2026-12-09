@@ -53,6 +53,8 @@ public with sharing class InspectorNativeTranslationSearch {
         @AuraEnabled
         public String fieldLabel;
         @AuraEnabled
+        public String valueApiName; // A picklist value's API name, shown when it differs from its label
+        @AuraEnabled
         public String labelName;
         @AuraEnabled
         public String labelCategory;
@@ -84,16 +86,48 @@ public with sharing class InspectorNativeTranslationSearch {
         }
     }
 
+    // Translation Workbench offers only the objects Object Manager lists (EntityDefinition.IsCustomizable).
+    // The rest - Apex Class, User License, Site and other Setup objects - have picklists such as
+    // Status = Active that can't be translated and would bury the real matches.
+    // Null means "don't filter": the query failed, or hit its 2,000-row cap and may be incomplete.
+    private static final Integer MAX_ENTITY_ROWS = 2000;
+
+    // Tests set this: EntityDefinition can come back empty in a test context.
+    @TestVisible
+    private static Set<String> customizableObjectsForTest;
+
+    private static Set<String> customizableObjects() {
+        if (customizableObjectsForTest != null) {
+            return customizableObjectsForTest;
+        }
+        Set<String> apiNames = new Set<String>();
+        try {
+            // Into a list first: a SOQL for loop fetches in batches of 200 through queryMore, which
+            // EntityDefinition doesn't support.
+            List<EntityDefinition> entities = [SELECT QualifiedApiName FROM EntityDefinition WHERE IsCustomizable = TRUE LIMIT :MAX_ENTITY_ROWS];
+            for (EntityDefinition entity : entities) {
+                apiNames.add(entity.QualifiedApiName.toLowerCase());
+            }
+        } catch (QueryException queryError) {
+            return null;
+        }
+        return apiNames.size() >= MAX_ENTITY_ROWS || apiNames.isEmpty() ? null : apiNames;
+    }
+
     // Each object and field is processed in its own try/catch: one unusual managed-package object
     // or field is skipped rather than failing the whole search.
     private static void addDescribeScanResults(List<SearchResult> results, String lowerTerm) {
         scanStartTimeMillis = System.now().getTime();
+        Set<String> translatableObjects = customizableObjects();
         for (Schema.SObjectType sObjType : Schema.getGlobalDescribe().values()) {
             if (results.size() >= MAX_RESULTS || shouldStopScanning()) {
                 return;
             }
             String objectApiName = String.valueOf(sObjType);
             if (hasExcludedSuffix(objectApiName)) {
+                continue;
+            }
+            if (translatableObjects != null && !translatableObjects.contains(objectApiName.toLowerCase())) {
                 continue;
             }
             try {
@@ -164,7 +198,9 @@ public with sharing class InspectorNativeTranslationSearch {
                 }
                 String entryLabel = String.valueOf(entry.getLabel());
                 if (entryLabel.toLowerCase().contains(lowerTerm)) {
-                    results.add(buildFieldResult('Picklist Value', 'Value', entryLabel, describeResult, fieldDescribe, objectApiName));
+                    SearchResult result = buildFieldResult('Picklist Value', 'Value', entryLabel, describeResult, fieldDescribe, objectApiName);
+                    result.valueApiName = entry.getValue();
+                    results.add(result);
                 }
             }
         }
@@ -306,14 +342,19 @@ public with sharing class InspectorNativeTranslationSearch {
         return responseBody;
     }
 
+    // By type, then object, then field, then text, so every match on one field sits together.
     // Null-safe: blank values sort first.
     private class SearchResultByTypeThenText implements Comparator<SearchResult> {
         public Integer compare(SearchResult a, SearchResult b) {
-            Integer typeComparison = String.valueOf(a.itemType).compareTo(String.valueOf(b.itemType));
-            if (typeComparison != 0) {
-                return typeComparison;
+            List<String> left = new List<String>{ a.itemType, a.objectLabel, a.fieldLabel, a.matchedText };
+            List<String> right = new List<String>{ b.itemType, b.objectLabel, b.fieldLabel, b.matchedText };
+            for (Integer i = 0; i < left.size(); i++) {
+                Integer comparison = (left[i] ?? '').compareTo(right[i] ?? '');
+                if (comparison != 0) {
+                    return comparison;
+                }
             }
-            return String.valueOf(a.matchedText).compareTo(String.valueOf(b.matchedText));
+            return 0;
         }
     }
 }

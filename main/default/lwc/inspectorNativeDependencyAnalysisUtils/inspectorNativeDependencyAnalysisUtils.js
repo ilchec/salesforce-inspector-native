@@ -134,7 +134,10 @@ function toItem(dependency, uses) {
   const name = uses ? dependency.refComponentName : dependency.componentName;
   const type = uses ? dependency.refComponentType : dependency.componentType;
   const namespace = uses ? undefined : dependency.namespace;
-  return { id, name: namespace ? `${namespace}__${name}` : name, type };
+  // Fields, validation rules, field sets, buttons and record types come back without their object.
+  const object = uses ? dependency.refComponentObject : dependency.componentObject;
+  const baseName = namespace ? `${namespace}__${name}` : name;
+  return { id, name: object ? `${object}.${baseName}` : baseName, type };
 }
 
 // One entry per component (a Flow appears once even when several versions reference the subject),

@@ -74,6 +74,28 @@ public with sharing class InspectorNativeDependencyAnalysis {
         'User' => new TypeSource(DATA, 'SELECT Id, Username FROM User WHERE IsActive = true ORDER BY Username', new List<String>{ 'Username' }, new List<String>{ 'Id' })
     };
 
+    // Types the Dependency API names without their object ("Level", not "Contact.Level"): where to
+    // read each one's object, looked up by Id after the dependencies are in.
+    private class ObjectLookup {
+        String api;
+        String soql;
+        String objectPath;
+        ObjectLookup(String api, String soql, String objectPath) {
+            this.api = api;
+            this.soql = soql;
+            this.objectPath = objectPath;
+        }
+    }
+
+    private static final Map<String, ObjectLookup> OBJECT_LOOKUPS = new Map<String, ObjectLookup>{
+        // TableEnumOrId is a standard object's API name or a custom object's 01I... Id.
+        'CustomField' => new ObjectLookup(TOOLING, 'SELECT Id, TableEnumOrId FROM CustomField', 'TableEnumOrId'),
+        'ValidationRule' => new ObjectLookup(TOOLING, 'SELECT Id, EntityDefinition.QualifiedApiName FROM ValidationRule', 'EntityDefinition.QualifiedApiName'),
+        'WebLink' => new ObjectLookup(TOOLING, 'SELECT Id, EntityDefinition.QualifiedApiName FROM WebLink', 'EntityDefinition.QualifiedApiName'),
+        'FieldSet' => new ObjectLookup(TOOLING, 'SELECT Id, EntityDefinition.QualifiedApiName FROM FieldSet', 'EntityDefinition.QualifiedApiName'),
+        'RecordType' => new ObjectLookup(DATA, 'SELECT Id, SobjectType FROM RecordType', 'SobjectType')
+    };
+
     public class ComponentOption {
         @AuraEnabled
         public String name;
@@ -112,6 +134,12 @@ public with sharing class InspectorNativeDependencyAnalysis {
         public String refComponentName;
         @AuraEnabled
         public String refComponentType;
+        // The object a field, validation rule, field set, button or record type belongs to, on each
+        // side; null for other types, or when the user may not read that type.
+        @AuraEnabled
+        public String componentObject;
+        @AuraEnabled
+        public String refComponentObject;
         // Which part of the analysed subject this row is about: "field" (the chosen field or, for a
         // whole object, one of its fields), "object" (the object itself) or "component".
         @AuraEnabled
@@ -304,6 +332,102 @@ public with sharing class InspectorNativeDependencyAnalysis {
                 result.dependencies.add(dependency);
             }
         }
+        addObjectNames(result.dependencies);
+    }
+
+    /**
+     * Fills componentObject and refComponentObject for the types in OBJECT_LOOKUPS, with one query per
+     * type (per 100 Ids). A type the user may not read (CustomField needs View All Data or Modify All
+     * Data) keeps its bare name.
+     */
+    @TestVisible
+    private static void addObjectNames(List<Dependency> dependencies) {
+        Map<String, Set<String>> idsByType = new Map<String, Set<String>>();
+        for (Dependency dependency : dependencies) {
+            collectLookupId(idsByType, dependency.componentType, dependency.componentId);
+            collectLookupId(idsByType, dependency.refComponentType, dependency.refComponentId);
+        }
+        Map<String, String> objectById = new Map<String, String>();
+        for (String type : idsByType.keySet()) {
+            ObjectLookup lookup = OBJECT_LOOKUPS.get(type);
+            for (List<String> chunk : quotedChunks(new List<String>(idsByType.get(type)))) {
+                try {
+                    for (Object record : query(lookup.api, lookup.soql + ' WHERE Id IN (' + String.join(chunk, ',') + ')')) {
+                        Map<String, Object> row = (Map<String, Object>) record;
+                        String objectName = readPath(row, lookup.objectPath);
+                        if (String.isNotBlank(objectName)) {
+                            objectById.put(String.valueOf(row.get('Id')).left(15), objectName);
+                        }
+                    }
+                } catch (AuraHandledException noAccess) {
+                    continue;
+                }
+            }
+        }
+        replaceCustomObjectIds(objectById);
+        for (Dependency dependency : dependencies) {
+            dependency.componentObject = dependency.componentId == null ? null : objectById.get(dependency.componentId.left(15));
+            dependency.refComponentObject = dependency.refComponentId == null ? null : objectById.get(dependency.refComponentId.left(15));
+        }
+    }
+
+    private static void collectLookupId(Map<String, Set<String>> idsByType, String type, String id) {
+        if (id == null || !OBJECT_LOOKUPS.containsKey(type)) {
+            return;
+        }
+        if (!idsByType.containsKey(type)) {
+            idsByType.put(type, new Set<String>());
+        }
+        idsByType.get(type).add(id);
+    }
+
+    // CustomField.TableEnumOrId gives a custom object as its 01I... Id; EntityDefinition turns that
+    // into the API name.
+    private static void replaceCustomObjectIds(Map<String, String> objectById) {
+        Set<String> objectIds = new Set<String>();
+        for (String value : objectById.values()) {
+            if (value.startsWith('01I')) {
+                objectIds.add(value.left(15));
+            }
+        }
+        if (objectIds.isEmpty()) {
+            return;
+        }
+        Map<String, String> apiNameByObjectId = new Map<String, String>();
+        for (List<String> chunk : quotedChunks(new List<String>(objectIds))) {
+            try {
+                for (Object record : query(TOOLING, 'SELECT DurableId, QualifiedApiName FROM EntityDefinition WHERE DurableId IN (' + String.join(chunk, ',') + ')')) {
+                    Map<String, Object> row = (Map<String, Object>) record;
+                    apiNameByObjectId.put(String.valueOf(row.get('DurableId')).left(15), (String) row.get('QualifiedApiName'));
+                }
+            } catch (AuraHandledException noAccess) {
+                continue;
+            }
+        }
+        for (String id : new List<String>(objectById.keySet())) {
+            String value = objectById.get(id);
+            if (value.startsWith('01I')) {
+                String apiName = apiNameByObjectId.get(value.left(15));
+                if (apiName == null) {
+                    objectById.remove(id);
+                } else {
+                    objectById.put(id, apiName);
+                }
+            }
+        }
+    }
+
+    // Ids quoted for an IN list, IDS_PER_QUERY at a time.
+    private static List<List<String>> quotedChunks(List<String> ids) {
+        List<List<String>> chunks = new List<List<String>>();
+        for (Integer start = 0; start < ids.size(); start += IDS_PER_QUERY) {
+            List<String> chunk = new List<String>();
+            for (Integer i = start; i < Math.min(start + IDS_PER_QUERY, ids.size()); i++) {
+                chunk.add('\'' + String.escapeSingleQuotes(ids[i]) + '\'');
+            }
+            chunks.add(chunk);
+        }
+        return chunks;
     }
 
     // Dependencies are recorded per Flow version (301...), and not always on the active or latest

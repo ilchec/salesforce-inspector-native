@@ -81,6 +81,13 @@
   Data or Modify All Data, because the Tooling API hides `CustomField` from them. Field Creator and
   Picklist Manager now use the Metadata API, and Impact Analysis looks up Ids through
   `FieldDefinition`/`EntityDefinition`.
+- **Fixed:** Impact Analysis named fields, validation rules, field sets, buttons and record types
+  without their object ("Level" instead of "Contact.Level"), and merged same-named fields on
+  different objects into one result. Users without View All Data still see the bare name for fields.
+- **Fixed:** Translation Finder results were hard to tell apart. Each now shows where it lives
+  ("Account › Clean Status", with `Account.CleanStatus` under it), matches on one field sit
+  together, picklist values show their API name when it differs from the label, and picklists on
+  Setup objects Translation Workbench can't translate (Apex Class, User License, Site...) are left out.
 - **Fixed:** deleting or editing a record you have no sharing access to said "Unknown error". It
   now says you don't have permission and who usually does. Edit and Delete are disabled, with a
   note, on objects you can't edit or delete.

@@ -1,5 +1,5 @@
 import search from '@salesforce/apex/InspectorNativeTranslationSearch.search';
-import { buildResultSetupUrl, groupResultsByType } from 'c/inspectorNativeTranslationSearchUtils';
+import { buildResultSetupUrl, describeLocation, groupResultsByType } from 'c/inspectorNativeTranslationSearchUtils';
 import { NavigationMixin } from 'lightning/navigation';
 import { LightningElement } from 'lwc';
 
@@ -40,8 +40,10 @@ export default class InspectorNativeTranslationSearch extends NavigationMixin(Li
       ...section,
       isCustomLabelSection: section.itemType === 'Custom Label',
       isObjectSection: section.itemType === 'Object',
+      isFieldSection: section.itemType === 'Field',
       items: section.items.map((item, index) => ({
         ...item,
+        ...describeLocation(item),
         key: `${section.itemType}-${index}`,
         setupUrl: buildResultSetupUrl(item)
       }))
