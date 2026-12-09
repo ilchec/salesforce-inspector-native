@@ -29,7 +29,22 @@ Please don't paste session IDs, record data, or anything else sensitive from you
    ```
 4. Bump `APP_VERSION` in `main/default/lwc/inspectorNativeApp/inspectorNativeApp.js` and add a line
    to [CHANGELOG.md](CHANGELOG.md).
-5. Open a pull request that says what changed and how you tested it.
+5. Open a pull request that says what changed and how you tested it. The pull request template
+   has a short checklist.
+
+## Releasing
+
+Versions follow [semantic versioning](https://semver.org/). To release:
+
+1. On `main`, rename the `## Unreleased` heading in [CHANGELOG.md](CHANGELOG.md) to
+   `## X.Y.Z - YYYY-MM-DD` and make sure `APP_VERSION` and `package.json` say `X.Y.Z`.
+2. Tag and push:
+   ```bash
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+3. The [Release workflow](.github/workflows/release.yml) checks that the tag matches `APP_VERSION`
+   and publishes a GitHub release whose notes are that version's CHANGELOG section.
 
 ## Conventions
 
