@@ -78,6 +78,10 @@
         <enabled>true</enabled>
         <name>Salesforce_Inspector_Native_Tab__mdt</name>
     </customMetadataTypeAccesses>
+    <customMetadataTypeAccesses>
+        <enabled>true</enabled>
+        <name>Salesforce_Inspector_Native_Risky_Permission__mdt</name>
+    </customMetadataTypeAccesses>
     <pageAccesses>
         <apexPage>InspectorNativeSessionId</apexPage>
         <enabled>true</enabled>

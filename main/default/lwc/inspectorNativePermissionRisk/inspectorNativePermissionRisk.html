@@ -61,6 +61,9 @@
     <div lwc:if={isTruncated} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_warning slds-m-top_medium" role="alert">
       <span>This org has more than 10,000 dangerous-permission assignments; only the first 10,000 are shown.</span>
     </div>
+    <div lwc:if={hasUnknownPermissions} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_warning slds-m-top_medium" role="alert">
+      <span>Skipped because this org has no such permission (check the spelling in Risky Permission settings): {unknownPermissionsText}</span>
+    </div>
 
     <lightning-spinner lwc:if={isLoading} alternative-text="Loading permission data" size="medium"></lightning-spinner>
 
@@ -143,6 +146,10 @@
 
       <div class="slds-m-top_medium">
         <lightning-button variant="base" label={permissionListToggleLabel} onclick={handleTogglePermissionList}></lightning-button>
+        <span class="slds-m-left_medium slds-text-body_small">
+          Which permissions are checked, and their risk level, is set in
+          <a href="/lightning/setup/CustomMetadata/home" target="_blank" rel="noopener">Custom Metadata Types → Salesforce Inspector Native Risky Permission</a>.
+        </span>
         <template lwc:if={showPermissionList}>
           <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_x-small">
             <thead>

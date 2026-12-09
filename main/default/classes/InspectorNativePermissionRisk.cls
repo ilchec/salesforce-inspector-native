@@ -3,8 +3,10 @@
  * comes from (profile, permission set or permission set group), and since when. The tab rates each
  * row red/amber/green client-side (inspectorNativePermissionRiskUtils).
  *
- * The permission fields queried are checked against this org's PermissionSet describe first, since
- * they vary by edition, licenses and API version. Read-only; queries run in user mode.
+ * Which permissions count as dangerous, and how dangerous, is configured in the
+ * Salesforce_Inspector_Native_Risky_Permission__mdt custom metadata type. The permission fields are
+ * checked against this org's PermissionSet describe first, since they vary by edition, licenses and
+ * API version; configured ones that don't exist are returned in unknownPermissions. Read-only; queries run in user mode.
  *
  * "Held since" is the assignment's SystemModstamp (PermissionSetAssignment has no CreatedDate): when
  * the assignment was made or last changed, so a lower bound. For profile-granted permissions it's
@@ -15,45 +17,12 @@ public with sharing class InspectorNativePermissionRisk {
     @TestVisible
     private static Integer maxAssignmentRows = 10000;
 
-    // Permission API name (without the "Permissions" prefix) => severity and why it's dangerous.
-    // Only the ones that exist in this org's PermissionSet describe are used.
+    // The permissions to report come from Salesforce_Inspector_Native_Risky_Permission__mdt (one
+    // active record per permission, with its risk level). Tests set this to use their own records.
     @TestVisible
-    private static final List<List<String>> DANGEROUS_PERMISSIONS = new List<List<String>>{
-        new List<String>{ 'ModifyAllData', 'Critical', 'Read, edit and delete every record in the org, ignoring sharing.' },
-        new List<String>{ 'AuthorApex', 'Critical', 'Write and run Apex, which runs in system mode and can bypass all security.' },
-        new List<String>{ 'ManageUsers', 'Critical', 'Create and edit users, reset passwords and change their profiles - a path to any permission.' },
-        new List<String>{ 'ManageProfilesPermissionsets', 'Critical', 'Edit profiles and permission sets, including granting themselves anything.' },
-        new List<String>{ 'ModifyMetadata', 'Critical', 'Change any metadata through the API, including security settings.' },
-        new List<String>{ 'ManageEncryptionKeys', 'Critical', 'Manage Shield encryption keys - can make encrypted data unreadable.' },
-        new List<String>{ 'ViewAllData', 'High', 'Read every record in the org, ignoring sharing.' },
-        new List<String>{ 'CustomizeApplication', 'High', 'Change objects, fields, automation and many org settings.' },
-        new List<String>{ 'AssignPermissionSets', 'High', 'Assign permission sets to any user, including themselves.' },
-        new List<String>{ 'ManageSharing', 'High', 'Change org-wide defaults and sharing rules.' },
-        new List<String>{ 'ManageInternalUsers', 'High', 'Create and edit internal users.' },
-        new List<String>{ 'ResetPasswords', 'High', 'Reset other users\' passwords and unlock them.' },
-        new List<String>{ 'ManageRemoteAccess', 'High', 'Create and change connected apps (OAuth access into the org).' },
-        new List<String>{ 'ManageAuthProviders', 'High', 'Change single sign-on and authentication providers.' },
-        new List<String>{ 'ManageIpAddresses', 'High', 'Change trusted IP ranges and login IP restrictions.' },
-        new List<String>{ 'ManageLoginAccessPolicies', 'High', 'Control who can log in as other users.' },
-        new List<String>{ 'ManagePasswordPolicies', 'High', 'Weaken password policies for the whole org.' },
-        new List<String>{ 'ManageTwoFactor', 'High', 'Disconnect other users\' multi-factor authentication.' },
-        new List<String>{ 'ManageCertificates', 'High', 'Create and change certificates and keys.' },
-        new List<String>{ 'ManageNamedCredentials', 'High', 'Change stored credentials for external systems.' },
-        new List<String>{ 'ViewEncryptedData', 'High', 'See encrypted field values in clear text.' },
-        new List<String>{ 'InstallPackaging', 'High', 'Install AppExchange and other packages, which can contain any code.' },
-        new List<String>{ 'BulkApiHardDelete', 'High', 'Permanently delete records, skipping the Recycle Bin.' },
-        new List<String>{ 'QueryAllFiles', 'High', 'Query all files in the org, ignoring sharing.' },
-        new List<String>{ 'ViewSetup', 'Medium', 'See the whole Setup configuration, including security settings.' },
-        new List<String>{ 'ExportReport', 'Medium', 'Export report data - the easiest way to take data out of the org.' },
-        new List<String>{ 'ManageRoles', 'Medium', 'Change the role hierarchy, which drives record access.' },
-        new List<String>{ 'TransferAnyEntity', 'Medium', 'Transfer ownership of records they don\'t own.' },
-        new List<String>{ 'ViewAllUsers', 'Medium', 'See every user in the org.' },
-        new List<String>{ 'ViewAllProfiles', 'Medium', 'See every profile and its permissions.' },
-        new List<String>{ 'EditReadonlyFields', 'Medium', 'Edit fields that page layouts mark read-only.' },
-        new List<String>{ 'PasswordNeverExpires', 'Medium', 'Their password never expires.' },
-        new List<String>{ 'ManageDataIntegrations', 'Medium', 'Create and change data integrations.' },
-        new List<String>{ 'ViewEventLogFiles', 'Medium', 'Read event log files, which contain other users\' activity.' }
-    };
+    private static List<Salesforce_Inspector_Native_Risky_Permission__mdt> configuredPermissions;
+
+    private static final Map<String, Integer> RISK_RANK = new Map<String, Integer>{ 'Critical' => 0, 'High' => 1, 'Medium' => 2 };
 
     public class PermissionDefinition {
         @AuraEnabled
@@ -107,6 +76,10 @@ public with sharing class InspectorNativePermissionRisk {
         public List<PermissionDefinition> permissions = new List<PermissionDefinition>();
         @AuraEnabled
         public List<RiskRow> rows = new List<RiskRow>();
+        // Active configured permissions that this org's PermissionSet doesn't have (misspelt, or
+        // not available in this edition), so the tab can say they were skipped.
+        @AuraEnabled
+        public List<String> unknownPermissions = new List<String>();
         @AuraEnabled
         public Boolean isTruncated = false;
         @AuraEnabled
@@ -116,7 +89,7 @@ public with sharing class InspectorNativePermissionRisk {
     @AuraEnabled
     public static RiskReport getRiskReport() {
         RiskReport report = new RiskReport();
-        report.permissions = availablePermissions();
+        report.permissions = availablePermissions(report.unknownPermissions);
         if (report.permissions.isEmpty()) {
             return report;
         }
@@ -227,21 +200,46 @@ public with sharing class InspectorNativePermissionRisk {
     }
 
     @TestVisible
-    private static List<PermissionDefinition> availablePermissions() {
+    private static List<PermissionDefinition> availablePermissions(List<String> unknownPermissions) {
         Map<String, Schema.SObjectField> fields = Schema.SObjectType.PermissionSet.fields.getMap();
-        List<PermissionDefinition> permissions = new List<PermissionDefinition>();
-        for (List<String> entry : DANGEROUS_PERMISSIONS) {
-            Schema.SObjectField field = fields.get('Permissions' + entry[0]);
-            if (field == null) {
+        Map<String, PermissionDefinition> byApiName = new Map<String, PermissionDefinition>();
+        for (Salesforce_Inspector_Native_Risky_Permission__mdt record : loadConfiguredPermissions()) {
+            if (record.Is_Active__c != true || String.isBlank(record.Permission_Name__c)) {
                 continue;
             }
+            String apiName = record.Permission_Name__c.trim().removeStartIgnoreCase('Permissions');
+            Schema.SObjectField field = fields.get('Permissions' + apiName);
+            if (field == null || field.getDescribe().getType() != Schema.DisplayType.BOOLEAN) {
+                unknownPermissions.add(record.Permission_Name__c.trim());
+                continue;
+            }
+            // Field-map keys are case-insensitive; the describe gives the canonical spelling.
+            apiName = field.getDescribe().getName().removeStart('Permissions');
             PermissionDefinition permission = new PermissionDefinition();
-            permission.apiName = entry[0];
+            permission.apiName = apiName;
             permission.label = field.getDescribe().getLabel();
-            permission.severity = entry[1];
-            permission.description = entry[2];
-            permissions.add(permission);
+            permission.severity = RISK_RANK.containsKey(record.Risk_Level__c) ? record.Risk_Level__c : 'Medium';
+            permission.description = record.Description__c;
+            byApiName.put(apiName, permission);
         }
-        return permissions;
+        return sortByRisk(byApiName.values());
+    }
+
+    private static List<Salesforce_Inspector_Native_Risky_Permission__mdt> loadConfiguredPermissions() {
+        return configuredPermissions != null ? configuredPermissions : Salesforce_Inspector_Native_Risky_Permission__mdt.getAll().values();
+    }
+
+    private static List<PermissionDefinition> sortByRisk(List<PermissionDefinition> permissions) {
+        Map<String, PermissionDefinition> byKey = new Map<String, PermissionDefinition>();
+        for (PermissionDefinition permission : permissions) {
+            byKey.put(RISK_RANK.get(permission.severity) + '|' + permission.label.toLowerCase() + '|' + permission.apiName, permission);
+        }
+        List<String> keys = new List<String>(byKey.keySet());
+        keys.sort();
+        List<PermissionDefinition> sorted = new List<PermissionDefinition>();
+        for (String key : keys) {
+            sorted.add(byKey.get(key));
+        }
+        return sorted;
     }
 }

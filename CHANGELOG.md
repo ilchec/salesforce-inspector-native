@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New: choose which permissions Permission Risk checks.** The dangerous permissions and their risk
+  level are now records of the **Salesforce Inspector Native Risky Permission** custom metadata type
+  (Permission Name, Risk Level, Description, Is Active), so you can add, re-rate or switch off a
+  permission in Setup without a deploy. The 34 built-in permissions ship as records. Permissions
+  that don't exist in the org are named in a warning instead of being skipped silently.
 - **New: Create Records and Data Export & Query check every save in the grid itself.** After an
   import (or when you click "Check N Rows") the existing records are read again and each row shows
   what saving it would do: New, Update, No changes or Can't be saved. Problem cells are red, with an

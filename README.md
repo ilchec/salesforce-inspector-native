@@ -64,7 +64,7 @@ security (see [What writes to your org](#what-writes-to-your-org)).
 | | Org Chart | Browse the manager hierarchy: who someone reports to and who reports to them. |
 | | Record Access Inspector | Why a user can or can't see a record: Read, Edit, Delete, Transfer and max access level. |
 | | User Comparison | Two users side by side: settings, profile, role, permission sets, groups and queues, with differences highlighted. |
-| | Permission Risk | Who holds dangerous system permissions (Modify All Data, Author Apex, Manage Users, View All Data...), through which profile, permission set or group, and for how long, with a red/amber/green rating and adjustable thresholds. |
+| | Permission Risk | Who holds dangerous system permissions (Modify All Data, Author Apex, Manage Users, View All Data... — configurable in custom metadata), through which profile, permission set or group, and for how long, with a red/amber/green rating and adjustable thresholds. |
 | **Org Info** | Limits and Licenses | Org limits as gauges and license usage as bars, highest usage first. |
 
 The [project site](https://ilchec.github.io/salesforce-inspector-native/) has a walkthrough video and

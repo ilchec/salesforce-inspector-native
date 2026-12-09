@@ -22,8 +22,8 @@ const COLUMNS = [
 const MAX_RENDERED_ROWS = 500;
 
 /**
- * Permission Risk tab: every active user holding one of a curated list of powerful system
- * permissions (Modify All Data, Author Apex, Manage Users...), how they got it (profile,
+ * Permission Risk tab: every active user holding one of the powerful system permissions configured in
+ * Salesforce_Inspector_Native_Risky_Permission__mdt (Modify All Data, Author Apex, Manage Users...), how they got it (profile,
  * permission set or permission set group) and for how long, rated red/amber/green. Data comes from
  * one read-only Apex call (InspectorNativePermissionRisk.getRiskReport); rating, filtering and
  * sorting are client-side in inspectorNativePermissionRiskUtils, so changing a threshold re-rates
@@ -127,6 +127,14 @@ export default class InspectorNativePermissionRisk extends LightningElement {
 
   get isTruncated() {
     return this._report?.isTruncated;
+  }
+
+  get hasUnknownPermissions() {
+    return Boolean(this._report?.unknownPermissions?.length);
+  }
+
+  get unknownPermissionsText() {
+    return (this._report?.unknownPermissions || []).join(', ');
   }
 
   get generatedAt() {

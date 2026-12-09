@@ -105,7 +105,7 @@ private class InspectorNativePermissionRiskTest {
     @IsTest
     static void onlyOffersPermissionsThatExistWithLabelsAndSeverities() {
         Map<String, Schema.SObjectField> fields = Schema.SObjectType.PermissionSet.fields.getMap();
-        List<InspectorNativePermissionRisk.PermissionDefinition> permissions = InspectorNativePermissionRisk.availablePermissions();
+        List<InspectorNativePermissionRisk.PermissionDefinition> permissions = InspectorNativePermissionRisk.availablePermissions(new List<String>());
 
         System.assert(!permissions.isEmpty());
         for (InspectorNativePermissionRisk.PermissionDefinition permission : permissions) {
@@ -113,5 +113,32 @@ private class InspectorNativePermissionRiskTest {
             System.assert(String.isNotBlank(permission.label));
             System.assert(new Set<String>{ 'Critical', 'High', 'Medium' }.contains(permission.severity));
         }
+    }
+
+    @IsTest
+    static void readsPermissionsFromCustomMetadataAndReportsUnknownOnes() {
+        InspectorNativePermissionRisk.configuredPermissions = new List<Salesforce_Inspector_Native_Risky_Permission__mdt>{
+            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'PermissionsExportReport', Risk_Level__c = 'Critical', Description__c = 'Custom reason', Is_Active__c = true),
+            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ViewSetup', Risk_Level__c = 'Medium', Is_Active__c = true),
+            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'ModifyAllData', Risk_Level__c = 'Critical', Is_Active__c = false),
+            new Salesforce_Inspector_Native_Risky_Permission__mdt(Permission_Name__c = 'NotARealPermission', Risk_Level__c = 'High', Is_Active__c = true)
+        };
+        List<String> unknown = new List<String>();
+
+        List<InspectorNativePermissionRisk.PermissionDefinition> permissions = InspectorNativePermissionRisk.availablePermissions(unknown);
+
+        System.assertEquals(2, permissions.size(), 'Inactive and unknown permissions are left out');
+        System.assertEquals('ExportReport', permissions[0].apiName, 'The prefix is optional; Critical sorts first');
+        System.assertEquals('Critical', permissions[0].severity);
+        System.assertEquals('Custom reason', permissions[0].description);
+        System.assertEquals('ViewSetup', permissions[1].apiName);
+        System.assertEquals(new List<String>{ 'NotARealPermission' }, unknown);
+    }
+
+    @IsTest
+    static void shipsTheDefaultRiskyPermissionRecords() {
+        Map<String, Salesforce_Inspector_Native_Risky_Permission__mdt> records = Salesforce_Inspector_Native_Risky_Permission__mdt.getAll();
+        System.assert(records.containsKey('ModifyAllData'), 'The packaged records should be deployed');
+        System.assertEquals('Critical', records.get('ModifyAllData').Risk_Level__c);
     }
 }

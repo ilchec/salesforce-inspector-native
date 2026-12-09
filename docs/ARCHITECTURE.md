@@ -302,18 +302,20 @@ package does. For installing and using the app, start with the [README](../READM
   has is shown, Standard/package-provided ones included, since the point is visibility into
   everything assigned, not what's safe to edit.
 
-- **Permission Risk tab** - every active user holding one of up to 34 "dangerous" system
-  permissions, rated red/amber/green. The list (severity and reason for each) lives in
-  `InspectorNativePermissionRisk.DANGEROUS_PERMISSIONS`: **Critical** - Modify All Data, Author Apex,
-  Manage Users, Manage Profiles and Permission Sets, Modify Metadata, Manage Encryption Keys;
-  **High** - View All Data, Customize Application, Assign Permission Sets, Manage Sharing, Manage
-  Internal Users, Reset User Passwords and Unlock Users, Manage Connected Apps, Manage Auth Providers, Manage IP Addresses,
-  Manage Login Access Policies, Manage Password Policies, Manage MFA in API, Manage
-  Certificates, Manage Named Credentials, View Encrypted Data, Download AppExchange Packages, Bulk API
-  Hard Delete, Query All Files; **Medium** - View Setup, Export Reports, Manage Roles, Transfer Record,
-  View All Users, View All Profiles, Edit Read Only Fields, Password Never Expires, Manage Data
-  Integrations, View Event Log Files. Only the ones present in the org's PermissionSet describe are
-  queried.
+- **Permission Risk tab** - every active user holding a "dangerous" system permission, rated
+  red/amber/green. Which permissions count, their risk level (Critical, High, Medium) and the reason
+  shown are records of the `Salesforce_Inspector_Native_Risky_Permission__mdt` custom metadata type
+  (Permission Name, Risk Level, Description, Is Active), edited in Setup without a deploy. 34 records
+  ship with the app: **Critical** - Modify All Data, Author Apex, Manage Users, Manage Profiles and
+  Permission Sets, Modify Metadata, Manage Encryption Keys; **High** - View All Data, Customize
+  Application, Assign Permission Sets, Manage Sharing, Manage Internal Users, Reset User Passwords and
+  Unlock Users, Manage Connected Apps, Manage Auth Providers, Manage IP Addresses, Manage Login Access
+  Policies, Manage Password Policies, Manage MFA in API, Manage Certificates, Manage Named
+  Credentials, View Encrypted Data, Download AppExchange Packages, Bulk API Hard Delete, Query All
+  Files; **Medium** - View Setup, Export Reports, Manage Roles, Transfer Record, View All Users, View
+  All Profiles, Edit Read Only Fields, Password Never Expires, Manage Data Integrations, View Event
+  Log Files. Only active records whose permission exists in the org's PermissionSet describe are
+  queried; the others are listed in a warning on the tab.
 
   Apex (`getRiskReport`) finds every PermissionSet (profile-owned, regular and group-aggregate)
   granting any of them, then their active assignments to active users (at most 10,000; the tab says
