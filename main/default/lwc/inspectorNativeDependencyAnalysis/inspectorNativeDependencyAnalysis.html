@@ -34,14 +34,20 @@
               onchange={handleNameSearch}
               onfocus={handleNameFocus}
               onblur={handleNameBlur}
+              onkeydown={handleNameKeyDown}
             ></lightning-input>
-            <div lwc:if={showNameList} class="name-list slds-dropdown slds-dropdown_fluid" role="listbox">
-              <ul class="slds-listbox slds-listbox_vertical">
+            <div lwc:if={showNameList} class="name-list slds-dropdown slds-dropdown_fluid">
+              <ul class="slds-listbox slds-listbox_vertical" role="listbox" aria-label={nameLabel}>
                 <template for:each={nameMatches.items} for:item="component">
-                  <li key={component.name} role="presentation" class="slds-listbox__item">
-                    <div class="slds-listbox__option slds-listbox__option_plain slds-media" role="option" data-name={component.name} onmousedown={handleNamePick}>
-                      <span class="slds-truncate" title={component.display}>{component.display}</span>
-                    </div>
+                  <li
+                    key={component.name}
+                    role="option"
+                    aria-selected={component.isActive}
+                    class={component.optionClass}
+                    data-name={component.name}
+                    onmousedown={handleNamePick}
+                  >
+                    <span class="slds-truncate" title={component.display}>{component.display}</span>
                   </li>
                 </template>
               </ul>
@@ -111,9 +117,9 @@
               <ul class="result-list">
                 <template for:each={group.items} for:item="item">
                   <li key={item.key}>
-                    <a lwc:if={item.url} href={item.url} target="_blank" rel="noopener">{item.name}</a>
+                    <a lwc:if={item.url} class="result-link" href={item.url} target="_blank" rel="noopener">{item.name}</a>
                     <span lwc:else>{item.name}</span>
-                    <span lwc:if={showVia} class="slds-text-color_weak via"> - via {item.viaText}</span>
+                    <span lwc:if={item.showVia} class="slds-text-color_weak via"> - via {item.viaText}</span>
                   </li>
                 </template>
               </ul>

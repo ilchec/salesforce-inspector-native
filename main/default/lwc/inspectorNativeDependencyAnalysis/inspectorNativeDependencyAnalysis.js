@@ -41,6 +41,7 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
   isLoadingFields = false;
   isAnalyzing = false;
   isNameListOpen = false;
+  activeIndex = 0;
   errorText;
 
   _components = [];
@@ -112,7 +113,12 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
   get nameMatches() {
     const { matches, total } = filterComponents(this._components, this.nameSearch);
     return {
-      items: matches.map((component) => ({ ...component, display: component.label || component.name })),
+      items: matches.map((component, index) => ({
+        ...component,
+        display: component.label || component.name,
+        isActive: index === this.activeIndex ? 'true' : 'false',
+        optionClass: `slds-listbox__item slds-listbox__option slds-listbox__option_plain name-option${index === this.activeIndex ? ' slds-has-focus' : ''}`
+      })),
       more: total > matches.length ? `${(total - matches.length).toLocaleString()} more - keep typing to narrow down` : ''
     };
   }
@@ -183,6 +189,22 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
   handleNameSearch(event) {
     this.nameSearch = event.target.value;
     this.isNameListOpen = true;
+    this.activeIndex = 0;
+  }
+
+  // Arrow keys move through the matches, Enter picks the highlighted one, Escape closes the list.
+  handleNameKeyDown(event) {
+    const count = this.nameMatches.items.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.isNameListOpen = true;
+      if (count) this.activeIndex = (this.activeIndex + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+    } else if (event.key === 'Enter' && count) {
+      event.preventDefault();
+      this.pickComponent(this.nameMatches.items[Math.min(this.activeIndex, count - 1)].name);
+    } else if (event.key === 'Escape') {
+      this.isNameListOpen = false;
+    }
   }
 
   handleNameFocus() {
@@ -198,7 +220,11 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
   }
 
   handleNamePick(event) {
-    const { name } = event.currentTarget.dataset;
+    this.pickComponent(event.currentTarget.dataset.name);
+  }
+
+  pickComponent(name) {
+    this.activeIndex = 0;
     this._selected = this._components.find((component) => component.name === name);
     this.nameSearch = '';
     this.isNameListOpen = false;
@@ -274,7 +300,12 @@ export default class InspectorNativeDependencyAnalysis extends LightningElement 
       ...section,
       isEmpty: section.count === 0,
       heading: `${section.title} (${section.count})`,
-      groups: section.groups.map((group) => ({ ...group, key: `${section.key}-${group.type}`, heading: `${group.label} (${group.count})` }))
+      groups: section.groups.map((group) => ({
+        ...group,
+        key: `${section.key}-${group.type}`,
+        heading: `${group.label} (${group.count})`,
+        items: group.items.map((item) => ({ ...item, showVia: this.showVia && Boolean(item.viaText) }))
+      }))
     }));
   }
 

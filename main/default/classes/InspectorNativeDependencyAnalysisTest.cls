@@ -170,4 +170,13 @@ private class InspectorNativeDependencyAnalysisTest {
         Assert.areEqual('B', InspectorNativeDependencyAnalysis.readPath(row, 'Name'), 'Top-level value');
         Assert.isNull(InspectorNativeDependencyAnalysis.readPath(row, 'Missing.Path'), 'Missing path');
     }
+
+    @IsTest
+    static void shouldMatch18And15CharacterIds_WhenLookingUpSubjects() {
+        Map<String, String> namesById = new Map<String, String>{ '00N000000000001' => 'Rating__c', 'Account' => 'Account' };
+        Assert.areEqual('Rating__c', InspectorNativeDependencyAnalysis.lookup(namesById, '00N000000000001AAA'), '18 matches 15');
+        Assert.areEqual('Account', InspectorNativeDependencyAnalysis.lookup(namesById, 'Account'), 'Names match as they are');
+        Assert.isNull(InspectorNativeDependencyAnalysis.lookup(namesById, '00N000000000002AAA'), 'Other Ids do not match');
+        Assert.isNull(InspectorNativeDependencyAnalysis.lookup(namesById, null), 'Null is safe');
+    }
 }

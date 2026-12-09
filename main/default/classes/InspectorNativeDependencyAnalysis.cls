@@ -299,8 +299,8 @@ public with sharing class InspectorNativeDependencyAnalysis {
                 dependency.refComponentName = (String) row.get('RefMetadataComponentName');
                 dependency.refComponentType = (String) row.get('RefMetadataComponentType');
                 String subjectId = usedBy ? dependency.refComponentId : dependency.componentId;
-                dependency.scope = scopeById.get(subjectId);
-                dependency.subjectName = nameById.get(subjectId);
+                dependency.scope = lookup(scopeById, subjectId);
+                dependency.subjectName = lookup(nameById, subjectId);
                 result.dependencies.add(dependency);
             }
         }
@@ -322,6 +322,27 @@ public with sharing class InspectorNativeDependencyAnalysis {
             }
         }
         return new List<String>(allIds);
+    }
+
+    // FieldDefinition gives 15-character Ids and the Dependency API returns 18-character ones, so Ids
+    // are matched on their first 15 characters; names such as "Account" match as they are.
+    @TestVisible
+    private static String lookup(Map<String, String> valuesById, String id) {
+        if (id == null) {
+            return null;
+        }
+        if (valuesById.containsKey(id)) {
+            return valuesById.get(id);
+        }
+        if (id.length() == 18) {
+            return valuesById.get(id.left(15));
+        }
+        for (String key : valuesById.keySet()) {
+            if (key.length() == 18 && key.left(15) == id) {
+                return valuesById.get(key);
+            }
+        }
+        return null;
     }
 
     // A custom object's DurableId is its 01I... Id, a standard object's is its API name.
