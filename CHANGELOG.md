@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **New: Impact Analysis covers all metadata the Dependency API tracks, in both directions.** Pick a
+  metadata type (Object, Field, Apex Class, Trigger, Flow, Lightning Web Component, Aura Component,
+  Visualforce, Custom Label, Static Resource, Lightning Page, Button or Link, Field Set, Validation
+  Rule, Record Type, Quick Action, Global Value Set, Tab, App, Email Template, Permission Set and
+  Group, Profile, Queue, User), then search for its name, then, for objects, a field. "Where is it
+  used?" lists what references it; "What does it use?" lists what it references.
+  - Whole-object analysis works for standard objects too, and covers every custom field on the
+    object, naming the fields each result touches.
+  - A field analysis also lists what works with the object without naming the field (for example a
+    Flow that creates its records, which fails once the field is required).
+  - Every result links to the component: Flow Builder, App Builder, Object Manager or Setup.
+  - Flows are analysed through all their versions, because Salesforce records dependencies on the
+    version that made them, not always the active one.
+  - Standard fields, which the Dependency API doesn't track, get a clear note and their object's
+    references instead of an error. Results can be filtered and exported as CSV.
+- **New: Audit Logs** (Users & Security). "Inspector Changes" lists every save made through this
+  app's tools (records saved, deleted or masked, fields created, picklist values, field access,
+  permission assignments) with who, when, and the result of each item; entries are stored in the new
+  Inspector Native Audit Log object. "Setup Audit Trail" shows Salesforce's own Setup changes for the
+  last 180 days. Both have date, tool or section, status and text filters and a CSV export. Users see
+  their own changes; the Admin permission set sees everyone's.
+- Issue and pull request templates, tags and GitHub releases for every version, and a release
+  workflow that publishes a release from this changelog when a version tag is pushed.
 - **New: choose which permissions Permission Risk checks.** The dangerous permissions and their risk
   level are now records of the **Salesforce Inspector Native Risky Permission** custom metadata type
   (Permission Name, Risk Level, Description, Is Active), so you can add, re-rate or switch off a

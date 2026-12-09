@@ -1,94 +1,370 @@
 /**
- * Impact Analysis: what references a custom field or object, from the Tooling API's
- * MetadataComponentDependency (REST query on the org's own domain, session from the
- * InspectorNativeSessionId page; this object isn't available in Apex SOQL). Read-only.
+ * Impact Analysis: what references a piece of metadata ("where is it used"), or what it references
+ * ("what does it use"), from the Tooling API's MetadataComponentDependency. Read-only.
  *
- * Custom fields and objects only: the Dependency API keys on their 00N.../01I... Ids, which come
- * from FieldDefinition/EntityDefinition DurableId (see queryDurableId).
+ * The Dependency API looks components up by Id only, so the tab works in three steps:
+ * listComponents gives the names of one metadata type (with the Ids each name stands for),
+ * listObjectFields gives an object's fields, and analyze queries the dependencies of those Ids.
  *
- * Results are what the Dependency API knows, not a guarantee: at most 2,000 rows, no reports, and
- * Flow references are less complete than Apex and formula references.
+ * Objects and fields: a custom object's Id is its 01I... Id, a standard object's is its API name
+ * (both from EntityDefinition.DurableId); a custom field's is its 00N... Id (FieldDefinition). The
+ * Dependency API doesn't track standard fields; for one, analyze says so and returns what references
+ * its object. Analysing an object covers the object and every custom field on it. Analysing a field
+ * also returns what references its object without naming the field (for example a Flow that creates
+ * records of the object, which breaks when the field becomes required).
+ *
+ * Queries go through REST on the org's own domain, with the session from the
+ * InspectorNativeSessionId page: MetadataComponentDependency isn't available in Apex SOQL.
+ * Results are what the Dependency API knows: at most 2,000 rows per query, and Flow references
+ * are less complete than Apex and formula references.
  */
 public with sharing class InspectorNativeDependencyAnalysis {
     private static final String API_VERSION = '67.0';
+    private static final Integer MAX_COMPONENTS = 2000;
+    private static final Integer MAX_DEPENDENCY_ROWS = 2000;
+    private static final Integer IDS_PER_QUERY = 100;
 
-    public class ComponentReference {
+    public static final String TYPE_OBJECT = 'Object';
+    public static final String TYPE_FIELD = 'Field';
+
+    // Metadata type key => how to list its components: the API (tooling or data), the query, the
+    // fields that make up the shown name (joined with "."), and the fields holding the Ids the
+    // Dependency API uses for it.
+    private class TypeSource {
+        String api;
+        String soql;
+        List<String> nameFields;
+        List<String> idFields;
+        TypeSource(String api, String soql, List<String> nameFields, List<String> idFields) {
+            this.api = api;
+            this.soql = soql;
+            this.nameFields = nameFields;
+            this.idFields = idFields;
+        }
+    }
+
+    private static final String TOOLING = 'tooling';
+    private static final String DATA = 'data';
+
+    @TestVisible
+    private static final Map<String, TypeSource> SOURCES = new Map<String, TypeSource>{
+        'ApexClass' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM ApexClass ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'ApexTrigger' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM ApexTrigger ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'Flow' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, NamespacePrefix FROM FlowDefinition ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'LightningComponentBundle' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, NamespacePrefix FROM LightningComponentBundle ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'AuraDefinitionBundle' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, NamespacePrefix FROM AuraDefinitionBundle ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'ApexPage' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM ApexPage ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'ApexComponent' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM ApexComponent ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'CustomLabel' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM ExternalString ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'StaticResource' => new TypeSource(TOOLING, 'SELECT Id, Name, NamespacePrefix FROM StaticResource ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'FlexiPage' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, NamespacePrefix FROM FlexiPage ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'WebLink' => new TypeSource(TOOLING, 'SELECT Id, Name, EntityDefinition.QualifiedApiName FROM WebLink ORDER BY Name', new List<String>{ 'EntityDefinition.QualifiedApiName', 'Name' }, new List<String>{ 'Id' }),
+        'FieldSet' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, EntityDefinition.QualifiedApiName FROM FieldSet ORDER BY DeveloperName', new List<String>{ 'EntityDefinition.QualifiedApiName', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'ValidationRule' => new TypeSource(TOOLING, 'SELECT Id, ValidationName, EntityDefinition.QualifiedApiName FROM ValidationRule ORDER BY ValidationName', new List<String>{ 'EntityDefinition.QualifiedApiName', 'ValidationName' }, new List<String>{ 'Id' }),
+        'RecordType' => new TypeSource(DATA, 'SELECT Id, DeveloperName, SobjectType FROM RecordType ORDER BY SobjectType, DeveloperName', new List<String>{ 'SobjectType', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'QuickAction' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, SobjectType FROM QuickActionDefinition ORDER BY DeveloperName', new List<String>{ 'SobjectType', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'GlobalValueSet' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName FROM GlobalValueSet ORDER BY DeveloperName', new List<String>{ 'DeveloperName' }, new List<String>{ 'Id' }),
+        'CustomTab' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName FROM CustomTab ORDER BY DeveloperName', new List<String>{ 'DeveloperName' }, new List<String>{ 'Id' }),
+        'CustomApplication' => new TypeSource(TOOLING, 'SELECT Id, DeveloperName, NamespacePrefix FROM CustomApplication ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'EmailTemplate' => new TypeSource(DATA, 'SELECT Id, DeveloperName FROM EmailTemplate ORDER BY DeveloperName', new List<String>{ 'DeveloperName' }, new List<String>{ 'Id' }),
+        'PermissionSet' => new TypeSource(DATA, 'SELECT Id, Name, NamespacePrefix FROM PermissionSet WHERE IsOwnedByProfile = false AND Type = \'Regular\' ORDER BY Name', new List<String>{ 'NamespacePrefix', 'Name' }, new List<String>{ 'Id' }),
+        'PermissionSetGroup' => new TypeSource(DATA, 'SELECT Id, DeveloperName, NamespacePrefix FROM PermissionSetGroup ORDER BY DeveloperName', new List<String>{ 'NamespacePrefix', 'DeveloperName' }, new List<String>{ 'Id' }),
+        'Profile' => new TypeSource(DATA, 'SELECT Id, Name FROM Profile ORDER BY Name', new List<String>{ 'Name' }, new List<String>{ 'Id' }),
+        'Queue' => new TypeSource(DATA, 'SELECT Id, DeveloperName FROM Group WHERE Type = \'Queue\' ORDER BY DeveloperName', new List<String>{ 'DeveloperName' }, new List<String>{ 'Id' }),
+        'User' => new TypeSource(DATA, 'SELECT Id, Username FROM User WHERE IsActive = true ORDER BY Username', new List<String>{ 'Username' }, new List<String>{ 'Id' })
+    };
+
+    public class ComponentOption {
+        @AuraEnabled
+        public String name;
+        @AuraEnabled
+        public List<String> ids = new List<String>();
+    }
+
+    public class ComponentList {
+        @AuraEnabled
+        public List<ComponentOption> components = new List<ComponentOption>();
+        @AuraEnabled
+        public Boolean isTruncated = false;
+    }
+
+    public class FieldOption {
+        @AuraEnabled
+        public String apiName;
+        @AuraEnabled
+        public String label;
+        @AuraEnabled
+        public Boolean isCustom;
+    }
+
+    public class Dependency {
+        @AuraEnabled
+        public String componentId;
         @AuraEnabled
         public String componentName;
         @AuraEnabled
         public String componentType;
+        @AuraEnabled
+        public String namespace;
+        @AuraEnabled
+        public String refComponentId;
+        @AuraEnabled
+        public String refComponentName;
+        @AuraEnabled
+        public String refComponentType;
+        // Which part of the analysed subject this row is about: "field" (the chosen field or, for a
+        // whole object, one of its fields), "object" (the object itself) or "component".
+        @AuraEnabled
+        public String scope;
+        // The analysed field or object this row refers to, by API name, when known.
+        @AuraEnabled
+        public String subjectName;
     }
 
+    public class AnalysisResult {
+        @AuraEnabled
+        public List<Dependency> dependencies = new List<Dependency>();
+        @AuraEnabled
+        public Boolean isTruncated = false;
+        @AuraEnabled
+        public List<String> notes = new List<String>();
+    }
+
+    /**
+     * The components of one metadata type, sorted by name, for the Name picker.
+     * @param typeKey A key of SOURCES (Object and Field use the object picker instead).
+     * @return Up to 2,000 names with the Ids each stands for.
+     * @throws AuraHandledException for an unknown type or a failed query.
+     */
     @AuraEnabled
-    public static List<ComponentReference> getFieldReferences(String objectApiName, String fieldApiName) {
+    public static ComponentList listComponents(String typeKey) {
         InspectorNativeAccess.require('ViewSetup', 'Impact Analysis');
-        // DurableId is "<object>.<field id>": "Account.00N..." or "01I....00N..." on a custom object.
-        String customFieldId = queryDurableId(
-            'SELECT DurableId FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = \''
-                + String.escapeSingleQuotes(objectApiName) + '\' AND QualifiedApiName = \'' + String.escapeSingleQuotes(fieldApiName) + '\''
-        ).substringAfterLast('.');
-        if (!customFieldId.startsWith('00N')) {
-            throw new AuraHandledException(
-                'Could not find a custom field definition for ' + objectApiName + '.' + fieldApiName
-                    + ' via the Tooling API - only custom fields are supported here.'
-            );
+        TypeSource source = SOURCES.get(typeKey);
+        if (source == null) {
+            throw new AuraHandledException('Impact Analysis doesn\'t support the metadata type ' + typeKey + '.');
         }
-        return queryDependencies(customFieldId);
+        List<Object> records = query(source.api, source.soql + ' LIMIT ' + (MAX_COMPONENTS + 1));
+        ComponentList result = new ComponentList();
+        for (Object record : records) {
+            if (result.components.size() == MAX_COMPONENTS) {
+                result.isTruncated = true;
+                break;
+            }
+            Map<String, Object> row = (Map<String, Object>) record;
+            ComponentOption option = new ComponentOption();
+            List<String> nameParts = new List<String>();
+            for (String field : source.nameFields) {
+                String value = readPath(row, field);
+                if (String.isNotBlank(value)) {
+                    nameParts.add(value);
+                }
+            }
+            option.name = String.join(nameParts, field(source.nameFields, 0) == 'NamespacePrefix' ? '__' : '.');
+            for (String field : source.idFields) {
+                String value = readPath(row, field);
+                if (String.isNotBlank(value) && !option.ids.contains(value)) {
+                    option.ids.add(value);
+                }
+            }
+            result.components.add(option);
+        }
+        return result;
     }
 
+    /**
+     * Every field on an object, custom ones marked, sorted by label.
+     * @param objectApiName The object.
+     * @return The fields.
+     */
     @AuraEnabled
-    public static List<ComponentReference> getObjectReferences(String objectApiName) {
+    public static List<FieldOption> listObjectFields(String objectApiName) {
         InspectorNativeAccess.require('ViewSetup', 'Impact Analysis');
-        // A custom object's DurableId is its 01I... Id; a standard object's is its name.
-        String customObjectId = queryDurableId(
+        List<FieldOption> fields = new List<FieldOption>();
+        for (Object record : fieldDefinitions(objectApiName)) {
+            Map<String, Object> row = (Map<String, Object>) record;
+            FieldOption option = new FieldOption();
+            option.apiName = (String) row.get('QualifiedApiName');
+            option.label = (String) row.get('Label');
+            option.isCustom = String.valueOf(row.get('DurableId')).substringAfterLast('.').startsWith('00N');
+            fields.add(option);
+        }
+        return fields;
+    }
+
+    /**
+     * The dependencies of one component.
+     * @param typeKey Object, Field, or a key of SOURCES.
+     * @param componentIdsJson JSON list of the component's Ids (from listComponents); unused for Object and Field.
+     * @param objectApiName The object, for Object and Field.
+     * @param fieldApiName The field, for Field (blank for Object: the whole object).
+     * @param direction "usedBy" (what references it) or "uses" (what it references).
+     * @return The dependencies, whether a query hit the 2,000-row cap, and notes to show.
+     */
+    @AuraEnabled
+    public static AnalysisResult analyze(String typeKey, String componentIdsJson, String objectApiName, String fieldApiName, String direction) {
+        InspectorNativeAccess.require('ViewSetup', 'Impact Analysis');
+        Boolean usedBy = direction != 'uses';
+        AnalysisResult result = new AnalysisResult();
+
+        if (typeKey == TYPE_OBJECT || typeKey == TYPE_FIELD) {
+            analyzeObjectOrField(objectApiName, typeKey == TYPE_FIELD ? fieldApiName : null, usedBy, result);
+            return result;
+        }
+        if (!SOURCES.containsKey(typeKey)) {
+            throw new AuraHandledException('Impact Analysis doesn\'t support the metadata type ' + typeKey + '.');
+        }
+        List<String> ids;
+        try {
+            ids = (List<String>) JSON.deserialize(componentIdsJson, List<String>.class);
+        } catch (JSONException e) {
+            throw new AuraHandledException('The component Ids are not valid JSON.');
+        }
+        if (ids == null || ids.isEmpty()) {
+            throw new AuraHandledException('Pick a component to analyse.');
+        }
+        if (typeKey == 'Flow') {
+            ids = withFlowVersionIds(ids);
+        }
+        Map<String, String> scopeById = new Map<String, String>();
+        for (String id : ids) {
+            scopeById.put(id, 'component');
+        }
+        addDependencies(scopeById, new Map<String, String>(), usedBy, result);
+        return result;
+    }
+
+    private static void analyzeObjectOrField(String objectApiName, String fieldApiName, Boolean usedBy, AnalysisResult result) {
+        if (String.isBlank(objectApiName)) {
+            throw new AuraHandledException('Pick an object.');
+        }
+        String objectId = objectDurableId(objectApiName);
+        if (String.isBlank(objectId)) {
+            throw new AuraHandledException('Could not find the object ' + objectApiName + '.');
+        }
+        Map<String, String> fieldIdByName = new Map<String, String>();
+        Map<String, String> nameById = new Map<String, String>{ objectId => objectApiName };
+        for (Object record : fieldDefinitions(objectApiName)) {
+            Map<String, Object> row = (Map<String, Object>) record;
+            String fieldId = String.valueOf(row.get('DurableId')).substringAfterLast('.');
+            String apiName = (String) row.get('QualifiedApiName');
+            if (fieldId.startsWith('00N')) {
+                fieldIdByName.put(apiName.toLowerCase(), fieldId);
+                nameById.put(fieldId, apiName);
+            }
+        }
+
+        Map<String, String> scopeById = new Map<String, String>{ objectId => 'object' };
+        if (String.isBlank(fieldApiName)) {
+            for (String fieldId : fieldIdByName.values()) {
+                scopeById.put(fieldId, 'field');
+            }
+        } else {
+            String fieldId = fieldIdByName.get(fieldApiName.toLowerCase());
+            if (fieldId == null) {
+                result.notes.add(
+                    fieldApiName + ' is a standard field. Salesforce\'s Dependency API doesn\'t track standard fields, so only what references ' +
+                    objectApiName + ' is shown. Check those components for the field.'
+                );
+            } else {
+                scopeById.put(fieldId, 'field');
+            }
+        }
+        addDependencies(scopeById, nameById, usedBy, result);
+    }
+
+    private static void addDependencies(Map<String, String> scopeById, Map<String, String> nameById, Boolean usedBy, AnalysisResult result) {
+        String filterField = usedBy ? 'RefMetadataComponentId' : 'MetadataComponentId';
+        List<String> ids = new List<String>(scopeById.keySet());
+        for (Integer start = 0; start < ids.size(); start += IDS_PER_QUERY) {
+            List<String> chunk = new List<String>();
+            for (Integer i = start; i < Math.min(start + IDS_PER_QUERY, ids.size()); i++) {
+                chunk.add('\'' + String.escapeSingleQuotes(ids[i]) + '\'');
+            }
+            String soql =
+                'SELECT MetadataComponentId, MetadataComponentName, MetadataComponentNamespace, MetadataComponentType, ' +
+                'RefMetadataComponentId, RefMetadataComponentName, RefMetadataComponentType FROM MetadataComponentDependency WHERE ' +
+                filterField + ' IN (' + String.join(chunk, ',') + ') LIMIT ' + MAX_DEPENDENCY_ROWS;
+            List<Object> records = query(TOOLING, soql);
+            if (records.size() >= MAX_DEPENDENCY_ROWS) {
+                result.isTruncated = true;
+            }
+            for (Object record : records) {
+                Map<String, Object> row = (Map<String, Object>) record;
+                Dependency dependency = new Dependency();
+                dependency.componentId = (String) row.get('MetadataComponentId');
+                dependency.componentName = (String) row.get('MetadataComponentName');
+                dependency.componentType = (String) row.get('MetadataComponentType');
+                dependency.namespace = (String) row.get('MetadataComponentNamespace');
+                dependency.refComponentId = (String) row.get('RefMetadataComponentId');
+                dependency.refComponentName = (String) row.get('RefMetadataComponentName');
+                dependency.refComponentType = (String) row.get('RefMetadataComponentType');
+                String subjectId = usedBy ? dependency.refComponentId : dependency.componentId;
+                dependency.scope = scopeById.get(subjectId);
+                dependency.subjectName = nameById.get(subjectId);
+                result.dependencies.add(dependency);
+            }
+        }
+    }
+
+    // Dependencies are recorded per Flow version (301...), and not always on the active or latest
+    // one, so a Flow is analysed through every version of its definition (300...).
+    private static List<String> withFlowVersionIds(List<String> ids) {
+        List<String> quotedDefinitionIds = new List<String>();
+        for (String id : ids) {
+            if (id.startsWith('300')) {
+                quotedDefinitionIds.add('\'' + String.escapeSingleQuotes(id) + '\'');
+            }
+        }
+        Set<String> allIds = new Set<String>(ids);
+        if (!quotedDefinitionIds.isEmpty()) {
+            for (Object record : query(TOOLING, 'SELECT Id FROM Flow WHERE DefinitionId IN (' + String.join(quotedDefinitionIds, ',') + ')')) {
+                allIds.add((String) ((Map<String, Object>) record).get('Id'));
+            }
+        }
+        return new List<String>(allIds);
+    }
+
+    // A custom object's DurableId is its 01I... Id, a standard object's is its API name.
+    private static String objectDurableId(String objectApiName) {
+        List<Object> records = query(
+            TOOLING,
             'SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName = \'' + String.escapeSingleQuotes(objectApiName) + '\''
         );
-        if (!customObjectId.startsWith('01I')) {
-            throw new AuraHandledException(
-                'Could not find a custom object definition for ' + objectApiName + ' via the Tooling API - only custom objects are supported here.'
-            );
-        }
-        return queryDependencies(customObjectId);
+        return records.isEmpty() ? null : (String) ((Map<String, Object>) records[0]).get('DurableId');
     }
 
     // FieldDefinition/EntityDefinition, not the CustomField/CustomObject Tooling objects: those two
     // are hidden from anyone without View All Data or Modify All Data, which a delegated admin
     // usually lacks. FieldDefinition/EntityDefinition only need View Setup.
-    private static String queryDurableId(String soql) {
-        Map<String, Object> parsed = runToolingQuery(soql);
-        List<Object> records = (List<Object>) parsed.get('records');
-        if (records == null || records.isEmpty()) {
-            return '';
-        }
-        Object durableId = ((Map<String, Object>) records[0]).get('DurableId');
-        return durableId == null ? '' : (String) durableId;
-    }
-
-    // 2,000 is the Dependency API's per-query cap, applied explicitly so the client can say when
-    // it was reached.
-    private static List<ComponentReference> queryDependencies(String refMetadataComponentId) {
-        String soql = 'SELECT MetadataComponentName, MetadataComponentType FROM MetadataComponentDependency WHERE RefMetadataComponentId = \''
-            + String.escapeSingleQuotes(refMetadataComponentId) + '\' ORDER BY MetadataComponentType, MetadataComponentName LIMIT 2000';
-        Map<String, Object> parsed = runToolingQuery(soql);
-        List<Object> records = (List<Object>) parsed.get('records');
-        List<ComponentReference> results = new List<ComponentReference>();
-        if (records != null) {
-            for (Object record : records) {
-                Map<String, Object> row = (Map<String, Object>) record;
-                ComponentReference ref = new ComponentReference();
-                ref.componentName = (String) row.get('MetadataComponentName');
-                ref.componentType = (String) row.get('MetadataComponentType');
-                results.add(ref);
-            }
-        }
-        return results;
-    }
-
-    private static Map<String, Object> runToolingQuery(String soql) {
-        HttpRequest request = new HttpRequest();
-        request.setEndpoint(
-            URL.getOrgDomainUrl().toExternalForm() + '/services/data/v' + API_VERSION + '/tooling/query/?q=' + EncodingUtil.urlEncode(soql, 'UTF-8')
+    private static List<Object> fieldDefinitions(String objectApiName) {
+        return query(
+            TOOLING,
+            'SELECT DurableId, QualifiedApiName, Label FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = \'' +
+                String.escapeSingleQuotes(objectApiName) + '\' ORDER BY Label'
         );
+    }
+
+    private static String field(List<String> fields, Integer index) {
+        return fields.size() > index ? fields[index] : null;
+    }
+
+    // Reads "Name" or "EntityDefinition.QualifiedApiName" from a JSON record.
+    @TestVisible
+    private static String readPath(Map<String, Object> row, String path) {
+        Object value = row;
+        for (String part : path.split('\\.')) {
+            if (!(value instanceof Map<String, Object>)) {
+                return null;
+            }
+            value = ((Map<String, Object>) value).get(part);
+        }
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static List<Object> query(String api, String soql) {
+        String path = api == TOOLING ? '/tooling/query/?q=' : '/query/?q=';
+        HttpRequest request = new HttpRequest();
+        request.setEndpoint(URL.getOrgDomainUrl().toExternalForm() + '/services/data/v' + API_VERSION + path + EncodingUtil.urlEncode(soql, 'UTF-8'));
         request.setMethod('GET');
         request.setHeader('Authorization', 'Bearer ' + getApiSessionId());
 
@@ -96,7 +372,9 @@ public with sharing class InspectorNativeDependencyAnalysis {
         if (response.getStatusCode() != 200) {
             throw new AuraHandledException('Error querying dependency data: ' + extractErrorMessage(response.getBody()));
         }
-        return (Map<String, Object>) JSON.deserializeUntyped(response.getBody());
+        Map<String, Object> parsed = (Map<String, Object>) JSON.deserializeUntyped(response.getBody());
+        List<Object> records = (List<Object>) parsed.get('records');
+        return records == null ? new List<Object>() : records;
     }
 
     // Cached per transaction. Rendered from the InspectorNativeSessionId page because
@@ -123,8 +401,8 @@ public with sharing class InspectorNativeDependencyAnalysis {
                     }
                 }
             }
-        } catch (Exception parseError) {
-            // Falls back to the raw response body below.
+        } catch (JSONException parseError) {
+            return responseBody;
         }
         return responseBody;
     }

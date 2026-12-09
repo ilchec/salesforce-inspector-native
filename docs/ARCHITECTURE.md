@@ -114,17 +114,46 @@ package does. For installing and using the app, start with the [README](../READM
   **There is no Delete Value action.** The Metadata API can only deactivate a value (the Active
   toggle). Deleting a value, optionally replacing it on existing records, is only available in
   Setup.
-- **Impact Analysis tab** - "what references this custom field/object" - Flows, Apex classes,
-  layouts, and more, via Salesforce's own Dependency API. Pick an object, then either a custom field
-  or toggle to analyze the whole object, and see every referencing component grouped by type.
-  Results are real but not exhaustive, always shown with a persistent caveat banner: Reports aren't
-  included at all, results are capped at 2,000 references, and Flow references are shown less
-  completely than Apex/formula references - an empty result means nothing was *found*, not a
-  guarantee that nothing depends on it. Scoped to custom fields/objects only. Read-only.
+- **Impact Analysis tab** - where a piece of metadata is used ("Where is it used?") or what it
+  references ("What does it use?"), via Salesforce's Dependency API. Three inputs: the metadata type
+  (always shown), the name (a search list loaded for that type), and for objects the field (optional
+  for Object, where blank means the whole object; required for Field). Types: Object, Field, Apex
+  Class, Apex Trigger, Flow, Lightning Web Component, Aura Component, Visualforce Page and Component,
+  Custom Label, Static Resource, Lightning Page, Button or Link, Field Set, Validation Rule, Record
+  Type, Quick Action, Global Value Set, Custom Tab, Lightning App, Email Template, Permission Set,
+  Permission Set Group, Profile, Queue and User.
 
-  The field or object Id comes from the Tooling API's `FieldDefinition.DurableId` or
-  `EntityDefinition.DurableId`, both readable with View Setup, and is then used to query
-  `MetadataComponentDependency` (also Tooling API; it isn't queryable from Apex SOQL).
+  The Dependency API looks components up by Id only. `listComponents` lists a type's names with the
+  Ids they stand for (a Tooling or data API query per type, `SOURCES` in the Apex class);
+  `analyze` queries `MetadataComponentDependency` by `RefMetadataComponentId` (where used) or
+  `MetadataComponentId` (what it uses), 100 Ids per query. Objects resolve through
+  `EntityDefinition.DurableId` (01I... for custom objects, the API name for standard ones) and fields
+  through `FieldDefinition.DurableId` (00N...); both need only View Setup. Analysing an object covers
+  the object and every custom field on it, and each result names the fields it touches. Analysing a
+  field also returns what references its object without naming the field, in a separate section: a
+  Flow that creates the object's records never mentions the field, but fails once it is required.
+  Standard fields aren't tracked by the API; the tab says so and shows the object's references.
+  Dependencies are recorded per Flow version, not always on the active or latest one, so a Flow is
+  analysed through every version (`Flow WHERE DefinitionId = ...`), and the results show each Flow
+  once.
+
+  Every result links to the component: Flow Builder for Flows, App Builder for Lightning pages, Object
+  Manager for objects, the type's Setup page otherwise (`componentUrl`). Results can be filtered and
+  exported as CSV. A banner states the API's limits (no reports or standard fields, 2,000 rows per
+  query, less complete Flow coverage). Read-only.
+- **Audit Logs tab** - two inner tabs. **Inspector Changes** lists the saves made through this app:
+  every tool that writes (Create Records, Data Export & Query, Data Masking, Field Creator, Picklist
+  Manager, Permissions and Groups, FLS Matrix) calls `logChange` from
+  `inspectorNativeAuditLogUtils` after a save, with one item per record, field, value or assignment
+  and its result. `InspectorNativeAuditLog.recordChange` stores one
+  `Salesforce_Inspector_Native_Audit_Log__c` record (Tool, Action, Target, Status, Succeeded,
+  Failed, Summary, and the items as JSON in Details, cut at whole items when too long). The insert
+  runs in system mode, so users need only Read on the object and can't change their entries;
+  sharing is Private, so users see their own and the Admin set (View All) sees everyone's. Logging
+  never fails a save: errors only go to the console. Data Masking logs record Ids, never values.
+  **Setup Audit Trail** queries `SetupAuditTrail` in user mode (View Setup needed) for up to 180 days.
+  Both lists filter by date and tool or section in Apex (at most 2,000 rows) and by status or text in
+  the browser, and export as CSV.
 - **Translation Finder tab** - type text and see every place in the org's metadata it could be,
   grouped by type: Custom Label, Object, Field (label *or* help text - shown as separate matches so
   it's clear which one matched), and Picklist Value. Solves a specific Translation Workbench
@@ -435,7 +464,7 @@ to hide.
    | Field Creator, Picklist Manager | Customize Application + Modify Metadata Through Metadata API Functions |
    | FLS Matrix saving, Field Creator's field permissions | Manage Profiles and Permission Sets |
    | Permissions and Groups | Assign Permission Sets (public groups need Manage Users, which the set doesn't include) |
-   | Impact Analysis, Permission Risk | View Setup and Configuration |
+   | Impact Analysis, Permission Risk, Setup Audit Trail | View Setup and Configuration |
 
    If Translation Workbench is on, Salesforce also requires Manage Translation alongside Customize
    Application. Orgs without Translation Workbench reject that permission, so the set leaves it out;
@@ -479,8 +508,10 @@ to hide.
 | `inspectorNativeDataMaskingUtils` | Pure functions: eligible-field filtering, the masking read query, the fake-value generators, and building the preview/mutation row shapes `inspectorNativeRecordEntryUtils`'s mutation builders expect. |
 | `inspectorNativePicklistManager` | Picklist Manager tab content: object/picklist-field picker + the value table (view/add/activate/deactivate/rename/reorder), via `inspectorNativePicklistManagerUtils`, calling `InspectorNativePicklistManager` (Apex) for the Metadata API read and save. |
 | `inspectorNativePicklistManagerUtils` | Pure functions: filtering custom picklist fields, duplicate-value checks, and value list edits (toggle active, append new). |
-| `inspectorNativeDependencyAnalysis` | Impact Analysis tab content: object/field picker + whole-object toggle + grouped dependency results, via `inspectorNativeDependencyAnalysisUtils`, calling `InspectorNativeDependencyAnalysis` (Apex) for the Tooling API Dependency API read. |
-| `inspectorNativeDependencyAnalysisUtils` | Pure functions: filtering custom fields and grouping dependency results by referencing component type. |
+| `inspectorNativeDependencyAnalysis` | Impact Analysis tab content: type, name and field pickers, the direction switch, and grouped, linked results, via `inspectorNativeDependencyAnalysisUtils`, calling `InspectorNativeDependencyAnalysis` (Apex). |
+| `inspectorNativeDependencyAnalysisUtils` | Pure functions: the metadata types offered, Setup links per component type, name search, building the result sections (field vs object-only references), filtering and CSV. |
+| `inspectorNativeAuditLogs` | Audit Logs tab content: the Inspector Changes and Setup Audit Trail lists with filters, expandable details and CSV export, calling `InspectorNativeAuditLog` (Apex). |
+| `inspectorNativeAuditLogUtils` | `logChange` (used by every tool that writes) and pure helpers: building log entries, parsing details, filtering and CSV. |
 | `inspectorNativeTranslationSearch` | Translation Finder tab content: a single search box + grouped results, via `inspectorNativeTranslationSearchUtils`, calling `InspectorNativeTranslationSearch` (Apex) for the Custom Label Tooling API callout and the describe-based Object/Field/Picklist Value scan. |
 | `inspectorNativeTranslationSearchUtils` | Pure functions: grouping search results by item type and building each result's View in Setup link. |
 | `InspectorNativeRecordAccess` (Apex) | Read-only `UserRecordAccess` lookup for a given user + record Id. |
@@ -500,10 +531,13 @@ to hide.
 | `InspectorNativeFlsGrant` (Apex) | One (field, permission set) cell's desired Read/Edit state - a parameter type for `saveFieldPermissions`. |
 | `InspectorNativeObjectPermissionGrant` (Apex) | One permission set's desired object-level access on the FLS Matrix's object - the other parameter type for `saveFieldPermissions`. |
 | `InspectorNativePicklistManager` (Apex) | Reads a custom picklist field through the Metadata API and saves its edited value list (`getPicklistValues`, `savePicklistValues`) - for the Picklist Manager tab. |
-| `InspectorNativeDependencyAnalysis` (Apex) | Looks up a custom field's or object's Id (`FieldDefinition`/`EntityDefinition.DurableId`) and queries the Tooling API's `MetadataComponentDependency` for what references it (`getFieldReferences`, `getObjectReferences`) - for the Impact Analysis tab. Read-only. |
+| `InspectorNativeDependencyAnalysis` (Apex) | Lists components of a metadata type (`listComponents`) and an object's fields (`listObjectFields`), and queries the Tooling API's `MetadataComponentDependency` in either direction (`analyze`) - for the Impact Analysis tab. Read-only. |
+| `InspectorNativeAuditLog` (Apex) | Stores change log entries (`recordChange`, system-mode insert) and reads them (`getChanges`) and the Setup Audit Trail (`getSetupAuditTrail`) in user mode - for the Audit Logs tab. |
+| Custom Object (`Salesforce_Inspector_Native_Audit_Log__c`) | One record per save made through the app. Private sharing; the base set reads own entries, the Admin set reads all. |
+| Custom Metadata Type (`Salesforce_Inspector_Native_Risky_Permission__mdt`) | The permissions Permission Risk reports and their risk level. |
 | `InspectorNativeTranslationSearch` (Apex) | Free-text lookup across Custom Labels (Tooling API `ExternalString` query), and Objects/Fields/Picklist Values (`Schema.getGlobalDescribe()` scan) (`search`) - for the Translation Finder tab. Read-only, results capped at 100. |
 | `InspectorNativeUserComparison` (Apex) | Reads a user's directly-assigned Permission Sets, Permission Set Groups, Public Group membership, and Queue membership (`getUserAssignments`) - for the User Comparison tab. Read-only, no DML. |
 | Custom Tab / Custom Application (`Salesforce_Inspector_Native`) | App Launcher entry point. |
-| Permission Set (`Salesforce_Inspector_Native`) | Grants the app, its tab, all Apex classes, and access to the `InspectorNativeSessionId` Visualforce page - deliberately no object/field permissions, see "Setting it up" above. |
-| Permission Set (`Salesforce_Inspector_Native_Admin`) | Added on top of the base set for admins: Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets, View Setup and related permissions (add Manage Translation in orgs with Translation Workbench on). No object or record access. |
+| Permission Set (`Salesforce_Inspector_Native`) | Grants the app, its tab, all Apex classes, access to the `InspectorNativeSessionId` Visualforce page and the two custom metadata types, and Read on the audit log (own entries) - no other object/field permissions, see "Setting it up" above. |
+| Permission Set (`Salesforce_Inspector_Native_Admin`) | Added on top of the base set for admins: Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets, View Setup and related permissions (add Manage Translation in orgs with Translation Workbench on). No object or record access, except reading everyone's audit log entries. |
 | `inspectorNativeCsvUtils`, `inspectorNativeQueryBridge`, `inspectorNativeRecordEntryUtils`, `inspectorNativeSharedUtils`, `inspectorNativeMapping`, `inspectorNativeFormField` | Supporting bundles for the grid: CSV parsing/mapping, the GraphQL query-to-Promise bridge, column/mutation-building utilities, shared toast/navigation/field-model helpers, the CSV-to-field mapping dialog, and the typed form-field renderer. |

@@ -57,13 +57,14 @@ security (see [What writes to your org](#what-writes-to-your-org)).
 | | Relationship Map | What an object looks up to and what looks up to it. Click any node to re-center the map on it. |
 | | Field Creator | Define several custom fields at once, with type-specific options and field-level security, and deploy them in one go. |
 | | Picklist Manager | Add, rename, reorder, activate and deactivate custom picklist values. |
-| | Impact Analysis | What references a custom field or object (flows, Apex, layouts, formulas, validation rules), from the Dependency API. |
+| | Impact Analysis | Where any piece of metadata is used, or what it uses: objects (with all their fields), fields, Apex, Flows, components, pages, labels, permission sets and more, from the Dependency API. For a field it also lists what uses its object without naming the field. Every result opens the component. |
 | | Translation Finder | Type text you see in the UI and find which custom label, object, field or picklist value it comes from. |
 | **Users & Security** | Permissions and Groups | Assign permission sets, permission set groups and public groups to many users at once, with an optional expiry date. |
 | | FLS Matrix | Every field crossed with every permission set, with Read/Edit checkboxes plus object-level access, saved in one call. |
 | | Org Chart | Browse the manager hierarchy: who someone reports to and who reports to them. |
 | | Record Access Inspector | Why a user can or can't see a record: Read, Edit, Delete, Transfer and max access level. |
 | | User Comparison | Two users side by side: settings, profile, role, permission sets, groups and queues, with differences highlighted. |
+| | Audit Logs | Every change made through this app's tools (who, when, what, and the result of each record or field), plus Salesforce's Setup Audit Trail, with filters and CSV export. |
 | | Permission Risk | Who holds dangerous system permissions (Modify All Data, Author Apex, Manage Users, View All Data... — configurable in custom metadata), through which profile, permission set or group, and for how long, with a red/amber/green rating and adjustable thresholds. |
 | **Org Info** | Limits and Licenses | Org limits as gauges and license usage as bars, highest usage first. |
 
@@ -83,7 +84,7 @@ A few tools also need system permissions:
 | Field Creator, Picklist Manager | **Customize Application** and **Modify Metadata Through Metadata API Functions** |
 | FLS Matrix (saving), Field Creator (field permissions) | **Manage Profiles and Permission Sets** |
 | Permissions and Groups | **Assign Permission Sets** for permission sets and groups. For public groups, the right to manage groups (normally **Manage Users**) |
-| Impact Analysis, Permission Risk | **View Setup and Configuration** |
+| Impact Analysis, Permission Risk, Audit Logs (Setup Audit Trail) | **View Setup and Configuration** |
 | Data Export & Query, Data Masking | None, but Data Export & Query allows general-purpose SOQL. Grant it as carefully as you would Data Loader or Workbench. |
 | All other tools | None |
 
@@ -117,7 +118,7 @@ or the Metadata API call your org's own domain.
 
 | Changes data | Changes schema or security | Read-only |
 |---|---|---|
-| Create Records, Data Export & Query (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups | Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Permission Risk, Limits and Licenses |
+| Create Records, Data Export & Query (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups | Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Permission Risk, Audit Logs, Limits and Licenses |
 
 Each tool that writes stages changes first and only writes when you click Save, Apply or Deploy.
 The one exception is **Delete Selected** in Data Export & Query, which deletes as soon as you confirm. To delete, click **Edit** on the results first, then tick rows.
@@ -148,8 +149,12 @@ links straight there.
 - **Field Creator** creates fields that nobody can see until field-level security is granted - grant
   it in the same run (the permission set pickers), or later in FLS Matrix. Until then the field is
   hidden in the other tools too, even for admins.
-- **Impact Analysis** depends on the Dependency API. That API doesn't cover Reports, returns at most
-  2,000 references, and reports Flow references less completely than Apex or formula references.
+- **Impact Analysis** depends on the Dependency API. That API doesn't cover Reports or standard
+  fields, returns at most 2,000 references per query, and reports Flow references less completely
+  than Apex or formula references.
+- **Audit Logs** records saves made through this app in the `Salesforce_Inspector_Native_Audit_Log__c`
+  object. Users see their own entries; the Admin permission set shows everyone's. Masked values are
+  never logged, only record Ids.
 - **Data Masking** handles up to 10,000 records per run.
 
 ## Development

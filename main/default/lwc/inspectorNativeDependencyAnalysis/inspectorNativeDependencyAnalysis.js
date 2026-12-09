@@ -1,144 +1,303 @@
-import getFieldReferences from '@salesforce/apex/InspectorNativeDependencyAnalysis.getFieldReferences';
-import getObjectReferences from '@salesforce/apex/InspectorNativeDependencyAnalysis.getObjectReferences';
+import analyze from '@salesforce/apex/InspectorNativeDependencyAnalysis.analyze';
+import listComponents from '@salesforce/apex/InspectorNativeDependencyAnalysis.listComponents';
+import listObjectFields from '@salesforce/apex/InspectorNativeDependencyAnalysis.listObjectFields';
 import getQueryableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getQueryableObjects';
-import { filterCustomFields, groupReferencesByType } from 'c/inspectorNativeDependencyAnalysisUtils';
-import { getObjectInfo } from 'lightning/uiObjectInfoApi';
-import { LightningElement, wire } from 'lwc';
+import {
+  buildSections,
+  buildSectionsCsv,
+  fieldOptions,
+  filterComponents,
+  filterSections,
+  METADATA_TYPES
+} from 'c/inspectorNativeDependencyAnalysisUtils';
+import { LightningElement } from 'lwc';
+
+const WHOLE_OBJECT = '';
+const OBJECT_TYPES = new Set(['Object', 'Field']);
+
+function errorMessage(error, fallback) {
+  return error?.body?.message || error?.message || fallback;
+}
 
 /**
- * Impact Analysis tab: what references a custom field or object (Flows, Apex, layouts and more),
- * from InspectorNativeDependencyAnalysis (the Tooling API's MetadataComponentDependency). A banner
- * always states the coverage limits (no reports, 2,000-row cap, less complete Flow coverage), so an
- * empty result reads as "nothing found", not "nothing references this".
+ * Impact Analysis tab. Three inputs: the metadata type (always), the component's name (a search
+ * list, loaded once the type is picked) and, for objects and fields, the field. "Where is it used"
+ * lists what references the component; "What does it use" lists what it references. Results come
+ * from InspectorNativeDependencyAnalysis (the Tooling API's MetadataComponentDependency), grouped
+ * by type, each linking to the component in Setup, Flow Builder or App Builder.
+ *
+ * For a field the tab also lists what references its object without naming the field, so a Flow
+ * that creates the object's records isn't missed when the field is made required.
  * @alias InspectorNativeDependencyAnalysis
  * @extends LightningElement
  * @hideconstructor
  */
 export default class InspectorNativeDependencyAnalysis extends LightningElement {
-  isLoadingObjects = true;
+  typeKey = 'Object';
+  direction = 'usedBy';
+  nameSearch = '';
+  resultSearch = '';
+  isLoadingNames = false;
+  isLoadingFields = false;
   isAnalyzing = false;
+  isNameListOpen = false;
   errorText;
-  isWholeObjectMode = false;
 
-  _objectOptions = [];
-  _selectedObjectApiName;
-  _objectInfo;
-  _selectedFieldApiName;
-  _groupedResults;
-  _hasRun = false;
+  _components = [];
+  _componentsTruncated = false;
+  _componentCache = new Map();
+  _selected; // { name, ids }
+  _fields = [];
+  _fieldApiName = WHOLE_OBJECT;
+  _result;
+  _analysedLabel;
+  _analysedContext;
 
-  @wire(getQueryableObjects)
-  wiredObjects({ data, error }) {
-    this.isLoadingObjects = false;
-    if (data) {
-      this._objectOptions = data.map((option) => ({ label: option.label, value: option.apiName }));
-    } else if (error) {
-      this.errorText = error?.body?.message ?? error?.message ?? 'Unknown error loading the object list';
+  connectedCallback() {
+    this.loadNames();
+  }
+
+  get typeOptions() {
+    return METADATA_TYPES;
+  }
+
+  get directionOptions() {
+    return [
+      { label: 'Where is it used?', value: 'usedBy' },
+      { label: 'What does it use?', value: 'uses' }
+    ];
+  }
+
+  get isObjectType() {
+    return OBJECT_TYPES.has(this.typeKey);
+  }
+
+  get nameLabel() {
+    return this.isObjectType ? 'Object' : 'Name';
+  }
+
+  get namePlaceholder() {
+    return this.isLoadingNames ? 'Loading...' : `Search ${this._components.length.toLocaleString()} names...`;
+  }
+
+  async loadNames() {
+    const key = this.isObjectType ? 'Object' : this.typeKey;
+    if (this._componentCache.has(key)) {
+      ({ components: this._components, isTruncated: this._componentsTruncated } = this._componentCache.get(key));
+      return;
+    }
+    this.isLoadingNames = true;
+    this._components = [];
+    try {
+      let entry;
+      if (key === 'Object') {
+        const objects = await getQueryableObjects();
+        entry = { components: objects.map((option) => ({ name: option.apiName, label: `${option.label} (${option.apiName})`, ids: [] })), isTruncated: false };
+      } else {
+        const list = await listComponents({ typeKey: key });
+        entry = { components: list.components, isTruncated: list.isTruncated };
+      }
+      this._componentCache.set(key, entry);
+      if (key === (this.isObjectType ? 'Object' : this.typeKey)) {
+        this._components = entry.components;
+        this._componentsTruncated = entry.isTruncated;
+      }
+    } catch (error) {
+      this.errorText = errorMessage(error, 'Could not load the names for this type.');
+    } finally {
+      this.isLoadingNames = false;
     }
   }
 
-  get objectOptions() {
-    return this._objectOptions;
+  get nameMatches() {
+    const { matches, total } = filterComponents(this._components, this.nameSearch);
+    return {
+      items: matches.map((component) => ({ ...component, display: component.label || component.name })),
+      more: total > matches.length ? `${(total - matches.length).toLocaleString()} more - keep typing to narrow down` : ''
+    };
   }
 
-  get selectedObjectApiName() {
-    return this._selectedObjectApiName;
+  get showNameList() {
+    return this.isNameListOpen && !this.isLoadingNames && this.nameMatches.items.length > 0;
   }
 
-  get hasSelectedObject() {
-    return Boolean(this._selectedObjectApiName);
+  get showNoNameMatches() {
+    return this.isNameListOpen && !this.isLoadingNames && this.nameSearch && this.nameMatches.items.length === 0;
   }
 
-  // Whole-object analysis looks the object up as a CustomObject in the Tooling API, so it only
-  // works for custom objects - don't offer it for standard ones.
-  get isCustomObjectSelected() {
-    return Boolean(this._selectedObjectApiName?.endsWith('__c'));
+  get componentsTruncatedText() {
+    return this._componentsTruncated ? 'Only the first 2,000 names are listed; search to find others.' : '';
   }
 
-  @wire(getObjectInfo, { objectApiName: '$selectedObjectApiName' })
-  wiredObjectInfo({ data, error }) {
-    if (data) {
-      this._objectInfo = data;
-    } else if (error) {
-      this._objectInfo = undefined;
-      this.errorText = error?.body?.message ?? error?.message ?? 'Unknown error loading object schema';
-    }
+  get selectedName() {
+    return this._selected?.name;
   }
 
-  get fieldOptions() {
-    if (!this._objectInfo) {
-      return [];
-    }
-    return filterCustomFields(this._objectInfo).map((field) => ({ label: field.label, value: field.apiName }));
+  get showFieldPicker() {
+    return this.isObjectType && Boolean(this._selected);
   }
 
-  get selectedFieldApiName() {
-    return this._selectedFieldApiName;
+  get fieldPickerOptions() {
+    const fields = fieldOptions(this._fields);
+    return this.typeKey === 'Field' ? fields : [{ label: 'Whole object (the object and all its custom fields)', value: WHOLE_OBJECT }, ...fields];
   }
 
-  get isFieldPickerDisabled() {
-    return this.isWholeObjectMode;
+  get fieldApiName() {
+    return this._fieldApiName;
+  }
+
+  get fieldPlaceholder() {
+    return this.isLoadingFields ? 'Loading fields...' : 'Pick a field...';
+  }
+
+  get fieldPickerLabel() {
+    return this.typeKey === 'Field' ? 'Field' : 'Field (optional)';
   }
 
   get isAnalyzeDisabled() {
-    return this.isAnalyzing || !this.hasSelectedObject || (!this.isWholeObjectMode && !this._selectedFieldApiName);
+    return this.isAnalyzing || !this._selected || (this.typeKey === 'Field' && !this._fieldApiName);
   }
 
-  get hasRun() {
-    return this._hasRun;
-  }
-
-  get groupedResults() {
-    return this._groupedResults ?? [];
-  }
-
-  get hasNoResults() {
-    return this._hasRun && !this.isAnalyzing && this.groupedResults.length === 0;
-  }
-
-  get resultsSubjectLabel() {
-    return this.isWholeObjectMode ? this._selectedObjectApiName : this._selectedFieldApiName;
-  }
-
-  handleObjectSelect(event) {
-    this._selectedObjectApiName = event.detail.value;
-    this._objectInfo = undefined;
-    this._selectedFieldApiName = undefined;
-    this._groupedResults = undefined;
-    this._hasRun = false;
-    if (!this.isCustomObjectSelected) {
-      this.isWholeObjectMode = false;
-    }
+  handleTypeChange(event) {
+    const wasObjectType = this.isObjectType;
+    this.typeKey = event.detail.value;
+    this._result = undefined;
     this.errorText = undefined;
-  }
-
-  handleFieldSelect(event) {
-    this._selectedFieldApiName = event.detail.value;
-  }
-
-  handleWholeObjectToggle(event) {
-    this.isWholeObjectMode = event.target.checked;
-    if (this.isWholeObjectMode) {
-      this._selectedFieldApiName = undefined;
+    if (this.typeKey === 'Field' && this._fieldApiName === WHOLE_OBJECT) {
+      this._fieldApiName = undefined;
+    } else if (this.typeKey === 'Object' && !this._fieldApiName) {
+      this._fieldApiName = WHOLE_OBJECT;
     }
+    // Object and Field share the object list and the chosen object.
+    if (!(wasObjectType && this.isObjectType)) {
+      this.clearSelection();
+      this.loadNames();
+    }
+  }
+
+  handleDirectionChange(event) {
+    this.direction = event.detail.value;
+    this._result = undefined;
+  }
+
+  handleNameSearch(event) {
+    this.nameSearch = event.target.value;
+    this.isNameListOpen = true;
+  }
+
+  handleNameFocus() {
+    this.isNameListOpen = true;
+  }
+
+  handleNameBlur() {
+    // Lets a click on a list entry land before the list closes.
+    // eslint-disable-next-line @lwc/lwc/no-async-operation
+    setTimeout(() => {
+      this.isNameListOpen = false;
+    }, 200);
+  }
+
+  handleNamePick(event) {
+    const { name } = event.currentTarget.dataset;
+    this._selected = this._components.find((component) => component.name === name);
+    this.nameSearch = '';
+    this.isNameListOpen = false;
+    this._result = undefined;
+    if (this.isObjectType) {
+      this._fieldApiName = this.typeKey === 'Field' ? undefined : WHOLE_OBJECT;
+      this.loadFields();
+    }
+  }
+
+  handleClearSelection() {
+    this.clearSelection();
+  }
+
+  clearSelection() {
+    this._selected = undefined;
+    this._fields = [];
+    this._fieldApiName = this.typeKey === 'Field' ? undefined : WHOLE_OBJECT;
+    this._result = undefined;
+  }
+
+  async loadFields() {
+    this.isLoadingFields = true;
+    try {
+      this._fields = await listObjectFields({ objectApiName: this._selected.name });
+    } catch (error) {
+      this._fields = [];
+      this.errorText = errorMessage(error, 'Could not load the fields of this object.');
+    } finally {
+      this.isLoadingFields = false;
+    }
+  }
+
+  handleFieldChange(event) {
+    this._fieldApiName = event.detail.value;
+    this._result = undefined;
   }
 
   async handleAnalyzeClick() {
     if (this.isAnalyzeDisabled) return;
     this.isAnalyzing = true;
     this.errorText = undefined;
-    this._groupedResults = undefined;
+    this._result = undefined;
+    const typeKey = this.isObjectType ? (this._fieldApiName ? 'Field' : 'Object') : this.typeKey;
+    const objectApiName = this.isObjectType ? this._selected.name : undefined;
     try {
-      const references = this.isWholeObjectMode
-        ? await getObjectReferences({ objectApiName: this._selectedObjectApiName })
-        : await getFieldReferences({ objectApiName: this._selectedObjectApiName, fieldApiName: this._selectedFieldApiName });
-      this._groupedResults = groupReferencesByType(references);
-      this._hasRun = true;
+      this._result = await analyze({
+        typeKey,
+        componentIdsJson: JSON.stringify(this._selected.ids ?? []),
+        objectApiName,
+        fieldApiName: typeKey === 'Field' ? this._fieldApiName : null,
+        direction: this.direction
+      });
+      this._analysedLabel = typeKey === 'Field' ? `${objectApiName}.${this._fieldApiName}` : this._selected.name;
+      this._analysedContext = { typeKey, direction: this.direction, subjectLabel: this._analysedLabel, objectApiName };
     } catch (error) {
-      this.errorText = error?.body?.message ?? error?.message ?? 'Unknown error analyzing dependencies';
-      this._hasRun = false;
+      this.errorText = errorMessage(error, 'Unknown error analysing dependencies');
     } finally {
       this.isAnalyzing = false;
     }
+  }
+
+  get hasResult() {
+    return Boolean(this._result);
+  }
+
+  get allSections() {
+    return this._result ? buildSections(this._result.dependencies, this._analysedContext) : [];
+  }
+
+  get sections() {
+    return filterSections(this.allSections, this.resultSearch).map((section) => ({
+      ...section,
+      isEmpty: section.count === 0,
+      heading: `${section.title} (${section.count})`,
+      groups: section.groups.map((group) => ({ ...group, key: `${section.key}-${group.type}`, heading: `${group.label} (${group.count})` }))
+    }));
+  }
+
+  get notes() {
+    return this._result?.notes ?? [];
+  }
+
+  get isTruncated() {
+    return this._result?.isTruncated;
+  }
+
+  get showVia() {
+    return this._analysedContext?.typeKey === 'Object' && this._analysedContext?.direction === 'usedBy';
+  }
+
+  handleResultSearch(event) {
+    this.resultSearch = event.target.value;
+  }
+
+  handleExport() {
+    const link = this.template.querySelector('[data-id="download-link"]');
+    link.href = `data:text/csv;charset=utf-8,${encodeURIComponent(buildSectionsCsv(this.sections))}`;
+    link.download = `impact_${(this._analysedLabel || 'analysis').replace(/[^\w.-]+/g, '_')}.csv`;
+    link.click();
   }
 }

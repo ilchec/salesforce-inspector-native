@@ -1,111 +1,173 @@
 @IsTest
 private class InspectorNativeDependencyAnalysisTest {
-    // Answers by query text: each call first resolves the component Id (FieldDefinition or
-    // EntityDefinition), then queries MetadataComponentDependency.
+    // Answers by the queried object; remembers every query so tests can check what was asked.
     private class DispatchingMock implements HttpCalloutMock {
-        String componentIdQueryResponseBody = '{"records":[{"DurableId":"Account.00N000000000001"}]}';
-        String dependencyQueryResponseBody =
-            '{"records":[{"MetadataComponentName":"MyFlow","MetadataComponentType":"Flow"},{"MetadataComponentName":"MyApexClass","MetadataComponentType":"ApexClass"}]}';
+        List<String> queries = new List<String>();
+        String entityBody = '{"records":[{"DurableId":"01I000000000001"}]}';
+        String fieldBody =
+            '{"records":[{"DurableId":"01I000000000001.00N000000000001","QualifiedApiName":"Rating__c","Label":"Rating"},' +
+            '{"DurableId":"Account.Name","QualifiedApiName":"Name","Label":"Name"}]}';
+        String dependencyBody =
+            '{"records":[{"MetadataComponentId":"301000000000001","MetadataComponentName":"MyFlow","MetadataComponentType":"Flow",' +
+            '"RefMetadataComponentId":"00N000000000001","RefMetadataComponentName":"Rating","RefMetadataComponentType":"CustomField"},' +
+            '{"MetadataComponentId":"01p000000000001","MetadataComponentName":"MyClass","MetadataComponentType":"ApexClass",' +
+            '"RefMetadataComponentId":"01I000000000001","RefMetadataComponentName":"Thing","RefMetadataComponentType":"CustomObject"}]}';
+        String componentBody = '{"records":[{"Id":"01p000000000001","Name":"MyClass","NamespacePrefix":null},{"Id":"01p000000000002","Name":"Other","NamespacePrefix":"ns"}]}';
+        String flowVersionBody = '{"records":[{"Id":"301000000000001"},{"Id":"301000000000002"}]}';
 
         public HttpResponse respond(HttpRequest request) {
+            String query = EncodingUtil.urlDecode(request.getEndpoint().substringAfter('?q='), 'UTF-8');
+            queries.add(query);
             HttpResponse response = new HttpResponse();
             response.setStatusCode(200);
-            String query = EncodingUtil.urlDecode(request.getEndpoint().substringAfter('?q='), 'UTF-8');
-            response.setBody(query.contains('MetadataComponentDependency') ? dependencyQueryResponseBody : componentIdQueryResponseBody);
+            if (query.contains('FROM MetadataComponentDependency')) {
+                response.setBody(dependencyBody);
+            } else if (query.contains('FROM EntityDefinition')) {
+                response.setBody(entityBody);
+            } else if (query.contains('FROM FieldDefinition')) {
+                response.setBody(fieldBody);
+            } else if (query.contains('FROM Flow WHERE')) {
+                response.setBody(flowVersionBody);
+            } else {
+                response.setBody(componentBody);
+            }
             return response;
+        }
+
+        String dependencyQuery() {
+            for (String query : queries) {
+                if (query.contains('FROM MetadataComponentDependency')) {
+                    return query;
+                }
+            }
+            return null;
         }
     }
 
     // Skips the Visualforce session page, which doesn't render in tests.
-    private static void stubApiSessionId() {
+    private static DispatchingMock setUpMock() {
         InspectorNativeDependencyAnalysis.cachedApiSessionId = 'test-session-id';
+        DispatchingMock mock = new DispatchingMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        return mock;
     }
 
     @IsTest
-    static void getFieldReferencesReturnsEveryReferencingComponent() {
-        stubApiSessionId();
-        Test.setMock(HttpCalloutMock.class, new DispatchingMock());
+    static void shouldListComponentsWithNamespacedNames_WhenTypeIsSupported() {
+        setUpMock();
 
         Test.startTest();
-        List<InspectorNativeDependencyAnalysis.ComponentReference> results = InspectorNativeDependencyAnalysis.getFieldReferences(
-            'Account',
-            'My_Field__c'
-        );
+        InspectorNativeDependencyAnalysis.ComponentList result = InspectorNativeDependencyAnalysis.listComponents('ApexClass');
         Test.stopTest();
 
-        System.assertEquals(2, results.size());
-        System.assertEquals('MyFlow', results[0].componentName);
-        System.assertEquals('Flow', results[0].componentType);
-        System.assertEquals('MyApexClass', results[1].componentName);
-        System.assertEquals('ApexClass', results[1].componentType);
+        Assert.areEqual(2, result.components.size(), 'Both classes are listed');
+        Assert.areEqual('MyClass', result.components[0].name, 'No namespace, no prefix');
+        Assert.areEqual('ns__Other', result.components[1].name, 'Namespaced names get the prefix');
+        Assert.areEqual(new List<String>{ '01p000000000001' }, result.components[0].ids, 'The Id is returned');
+        Assert.isFalse(result.isTruncated, 'Two components are under the cap');
     }
 
     @IsTest
-    static void getFieldReferencesThrowsWhenTheFieldIsNotACustomField() {
-        stubApiSessionId();
-        DispatchingMock mock = new DispatchingMock();
-        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"Account.Industry"}]}';
-        Test.setMock(HttpCalloutMock.class, mock);
-
-        Boolean threw = false;
+    static void shouldThrow_WhenTypeIsUnknown() {
+        setUpMock();
         Test.startTest();
         try {
-            InspectorNativeDependencyAnalysis.getFieldReferences('Account', 'Industry');
+            InspectorNativeDependencyAnalysis.listComponents('NotAType');
+            Assert.fail('Expected AuraHandledException');
         } catch (AuraHandledException e) {
-            threw = true;
+            Assert.isNotNull(e, 'Unknown types are rejected');
         }
         Test.stopTest();
-
-        System.assert(threw, 'A standard field (no CustomField record) should be rejected with a clear error, not mis-parsed');
     }
 
     @IsTest
-    static void getObjectReferencesReturnsEveryReferencingComponent() {
-        stubApiSessionId();
-        DispatchingMock mock = new DispatchingMock();
-        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"01I000000000001"}]}';
-        Test.setMock(HttpCalloutMock.class, mock);
+    static void shouldMarkCustomFields_WhenListingObjectFields() {
+        setUpMock();
 
         Test.startTest();
-        List<InspectorNativeDependencyAnalysis.ComponentReference> results = InspectorNativeDependencyAnalysis.getObjectReferences('My_Object__c');
+        List<InspectorNativeDependencyAnalysis.FieldOption> fields = InspectorNativeDependencyAnalysis.listObjectFields('Thing__c');
         Test.stopTest();
 
-        System.assertEquals(2, results.size());
+        Assert.areEqual(2, fields.size(), 'Every field is listed');
+        Assert.isTrue(fields[0].isCustom, 'A 00N field is custom');
+        Assert.isFalse(fields[1].isCustom, 'A standard field is not');
     }
 
     @IsTest
-    static void getObjectReferencesThrowsWhenTheObjectIsNotACustomObject() {
-        stubApiSessionId();
-        DispatchingMock mock = new DispatchingMock();
-        mock.componentIdQueryResponseBody = '{"records":[{"DurableId":"Account"}]}';
-        Test.setMock(HttpCalloutMock.class, mock);
+    static void shouldQueryObjectAndEveryCustomField_WhenAnalysingAWholeObject() {
+        DispatchingMock mock = setUpMock();
 
-        Boolean threw = false;
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.AnalysisResult result = InspectorNativeDependencyAnalysis.analyze('Object', null, 'Thing__c', null, 'usedBy');
+        Test.stopTest();
+
+        String query = mock.dependencyQuery();
+        Assert.isTrue(query.contains('RefMetadataComponentId IN'), 'Where-used looks up the referenced side');
+        Assert.isTrue(query.contains('\'01I000000000001\''), 'The object is included');
+        Assert.isTrue(query.contains('\'00N000000000001\''), 'Its custom field is included');
+        Assert.areEqual(2, result.dependencies.size(), 'Both rows are returned');
+        Assert.areEqual('field', result.dependencies[0].scope, 'The Flow row is about a field');
+        Assert.areEqual('Rating__c', result.dependencies[0].subjectName, 'The field is named');
+        Assert.areEqual('object', result.dependencies[1].scope, 'The Apex row is about the object');
+        Assert.areEqual('301000000000001', result.dependencies[0].componentId, 'Component Ids are returned for links');
+    }
+
+    @IsTest
+    static void shouldIncludeObjectReferences_WhenAnalysingACustomField() {
+        DispatchingMock mock = setUpMock();
+
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.AnalysisResult result = InspectorNativeDependencyAnalysis.analyze('Field', null, 'Thing__c', 'Rating__c', 'usedBy');
+        Test.stopTest();
+
+        String query = mock.dependencyQuery();
+        Assert.isTrue(query.contains('\'00N000000000001\'') && query.contains('\'01I000000000001\''), 'Field and object are both looked up');
+        Assert.isTrue(result.notes.isEmpty(), 'A custom field needs no note');
+    }
+
+    @IsTest
+    static void shouldExplainAndFallBackToTheObject_WhenTheFieldIsStandard() {
+        DispatchingMock mock = setUpMock();
+
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.AnalysisResult result = InspectorNativeDependencyAnalysis.analyze('Field', null, 'Thing__c', 'Name', 'usedBy');
+        Test.stopTest();
+
+        Assert.areEqual(1, result.notes.size(), 'The standard-field limitation is explained');
+        Assert.isFalse(mock.dependencyQuery().contains('00N000000000001'), 'Other fields are not looked up');
+    }
+
+    @IsTest
+    static void shouldQueryEveryFlowVersion_WhenAnalysingAFlow() {
+        DispatchingMock mock = setUpMock();
+
+        Test.startTest();
+        InspectorNativeDependencyAnalysis.analyze('Flow', '["300000000000001"]', null, null, 'uses');
+        Test.stopTest();
+
+        String query = mock.dependencyQuery();
+        Assert.isTrue(query.contains('MetadataComponentId IN'), '"Uses" looks up the referencing side');
+        Assert.isTrue(query.contains('301000000000001') && query.contains('301000000000002'), 'Every version is included');
+    }
+
+    @IsTest
+    static void shouldThrow_WhenNoComponentIdsAreGiven() {
+        setUpMock();
         Test.startTest();
         try {
-            InspectorNativeDependencyAnalysis.getObjectReferences('Account');
+            InspectorNativeDependencyAnalysis.analyze('ApexClass', '[]', null, null, 'usedBy');
+            Assert.fail('Expected AuraHandledException');
         } catch (AuraHandledException e) {
-            threw = true;
+            Assert.isNotNull(e, 'An empty selection is rejected');
         }
         Test.stopTest();
-
-        System.assert(threw, 'A standard object (no CustomObject record) should be rejected with a clear error, not mis-parsed');
     }
 
     @IsTest
-    static void returnsAnEmptyListWhenNothingReferencesTheComponent() {
-        stubApiSessionId();
-        DispatchingMock mock = new DispatchingMock();
-        mock.dependencyQueryResponseBody = '{"records":[]}';
-        Test.setMock(HttpCalloutMock.class, mock);
-
-        Test.startTest();
-        List<InspectorNativeDependencyAnalysis.ComponentReference> results = InspectorNativeDependencyAnalysis.getFieldReferences(
-            'Account',
-            'My_Field__c'
-        );
-        Test.stopTest();
-
-        System.assertEquals(0, results.size());
+    static void shouldReadNestedValues_WhenPathHasADot() {
+        Map<String, Object> row = (Map<String, Object>) JSON.deserializeUntyped('{"Name":"B","EntityDefinition":{"QualifiedApiName":"Account"}}');
+        Assert.areEqual('Account', InspectorNativeDependencyAnalysis.readPath(row, 'EntityDefinition.QualifiedApiName'), 'Nested value');
+        Assert.areEqual('B', InspectorNativeDependencyAnalysis.readPath(row, 'Name'), 'Top-level value');
+        Assert.isNull(InspectorNativeDependencyAnalysis.readPath(row, 'Missing.Path'), 'Missing path');
     }
 }
