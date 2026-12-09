@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Salesforce Inspector Native</title>
-<meta name="description" content="Sixteen admin and developer tools in one Lightning app, installed as plain Salesforce metadata. No browser extension, no Data Loader, no local install.">
+<meta name="description" content="Seventeen admin and developer tools in one Lightning app, installed as plain Salesforce metadata. No browser extension, no Data Loader, no local install.">
 <meta property="og:title" content="Salesforce Inspector Native">
-<meta property="og:description" content="Sixteen admin and developer tools in one Lightning app, installed as plain Salesforce metadata.">
+<meta property="og:description" content="Seventeen admin and developer tools in one Lightning app, installed as plain Salesforce metadata.">
 <meta property="og:image" content="https://ilchec.github.io/salesforce-inspector-native/media/poster.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230176d3'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -140,7 +140,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 <div class="hero" id="top">
   <div class="wrap">
     <h1>Salesforce Inspector Native</h1>
-    <p class="lead">Sixteen admin and developer tools in one Lightning app. You install it as plain Salesforce metadata, so there's no browser extension, Data Loader or local install to get approved.</p>
+    <p class="lead">Seventeen admin and developer tools in one Lightning app. You install it as plain Salesforce metadata, so there's no browser extension, Data Loader or local install to get approved.</p>
     <div class="chips">
       <span class="chip">Open source · MIT</span>
       <span class="chip">Runs inside your org</span>
@@ -423,6 +423,17 @@ sf project deploy start --target-org myorg</code></pre>
         </ol>
         <p class="note">An admin is a user whose profile grants Modify All Data. Salesforce's own system users (Automated Process, Platform Integration User and so on) are hidden by default. "Held for" counts from when the assignment was made or last changed, because Salesforce doesn't keep the original grant date.</p>
       </article>
+      <article class="tool" id="audit-logs">
+        <header><h4>Audit Logs</h4><span class="tag ro">Read-only</span></header>
+        <button class="watch" data-chapter="auditLogs">▶ Watch</button>
+        <p class="what">See what was changed, by whom and when.</p>
+        <ol>
+          <li><strong>Inspector Changes</strong> lists every save made through this app's tools: records created, updated, deleted or masked, fields created, picklists edited, field access and permission assignments changed.</li>
+          <li>Filter by date, tool, status or text, or turn on <strong>Only my changes</strong>. <strong>Show details</strong> lists each record or field a change touched, and what happened to it.</li>
+          <li><strong>Setup Audit Trail</strong> shows Salesforce's own log of changes made anywhere in Setup, with the same filters. <strong>Export CSV</strong> downloads either list.</li>
+        </ol>
+        <p class="note">Users see their own entries; the Admin permission set shows everyone's. Masked values are never logged, only record Ids. The Setup Audit Trail needs View Setup and Configuration.</p>
+      </article>
     </div>
 
     <div class="group-title"><h3>Org Info</h3><span>Capacity at a glance</span></div>
@@ -486,7 +497,7 @@ sf project deploy start --target-org myorg</code></pre>
 </footer>
 
 <script>
-const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0.0},{"id":"createRecords","title":"Create Records","start":29.04},{"id":"dataExport","title":"Data Export & Query","start":80.55},{"id":"dataMasking","title":"Data Masking","start":158.3},{"id":"schemaExplorer","title":"Schema Explorer","start":192.28},{"id":"relationshipMap","title":"Relationship Map","start":213.12},{"id":"fieldCreator","title":"Field Creator","start":234.86},{"id":"picklistManager","title":"Picklist Manager","start":281.66},{"id":"impactAnalysis","title":"Impact Analysis","start":311.82},{"id":"translationFinder","title":"Translation Finder","start":332.63},{"id":"permissionsGroups","title":"Permissions and Groups","start":358.12},{"id":"flsMatrix","title":"FLS Matrix","start":397.86},{"id":"orgChart","title":"Org Chart","start":428.44},{"id":"recordAccess","title":"Record Access Inspector","start":448.88},{"id":"userComparison","title":"User Comparison","start":469.11},{"id":"permissionRisk","title":"Permission Risk","start":496.77},{"id":"limitsLicenses","title":"Limits and Licenses","start":531.67},{"id":"tabSettings","title":"Tab Settings","start":548.68}];
+const CHAPTERS = [{"id":"intro","title":"Opening the app","start":0.0},{"id":"createRecords","title":"Create Records","start":27.5},{"id":"dataExport","title":"Data Export & Query","start":77.23},{"id":"dataMasking","title":"Data Masking","start":158.31},{"id":"schemaExplorer","title":"Schema Explorer","start":193.24},{"id":"relationshipMap","title":"Relationship Map","start":217.05},{"id":"fieldCreator","title":"Field Creator","start":237.78},{"id":"picklistManager","title":"Picklist Manager","start":292.73},{"id":"impactAnalysis","title":"Impact Analysis","start":323.79},{"id":"translationFinder","title":"Translation Finder","start":356.26},{"id":"permissionsGroups","title":"Permissions and Groups","start":381.81},{"id":"flsMatrix","title":"FLS Matrix","start":414.5},{"id":"orgChart","title":"Org Chart","start":446.31},{"id":"recordAccess","title":"Record Access Inspector","start":466.89},{"id":"userComparison","title":"User Comparison","start":487.42},{"id":"permissionRisk","title":"Permission Risk","start":515.04},{"id":"auditLogs","title":"Audit Logs","start":549.57},{"id":"limitsLicenses","title":"Limits and Licenses","start":574.5},{"id":"tabSettings","title":"Tab Settings","start":592.01}];
 const video = document.getElementById('video');
 const list = document.getElementById('chapterList');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -517,7 +528,7 @@ document.querySelectorAll('.watch[data-chapter]').forEach((b) => {
 });
 
 // Setup video: same chapter list and Watch buttons, separate player.
-const SETUP_CHAPTERS = [{"id":"intro","title":"Introduction","start":0.0},{"id":"access","title":"Give people access","start":12.45},{"id":"admin","title":"Grant the admin permissions","start":65.55},{"id":"tabs","title":"Choose which tools appear","start":108.78},{"id":"result","title":"Check the result","start":147.07}];
+const SETUP_CHAPTERS = [{"id":"intro","title":"Introduction","start":0.0},{"id":"access","title":"Give people access","start":12.46},{"id":"admin","title":"Grant the admin permissions","start":66.96},{"id":"tabs","title":"Choose which tools appear","start":109.66},{"id":"result","title":"Check the result","start":147.69}];
 const setupVideo = document.getElementById('setupVideo');
 const setupList = document.getElementById('setupChapterList');
 const setupById = Object.fromEntries(SETUP_CHAPTERS.map((c) => [c.id, c]));

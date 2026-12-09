@@ -264,9 +264,10 @@ export function buildFlsDryRun({ objectLabel, fields, permissionSets, existingGr
       cells: [
         { key: 'permissionSet', value: labelByPermissionSetId.get(permissionSetId) ?? permissionSetId },
         { key: 'target', value: fieldLabel },
+        // In column order (FLS_DRY_RUN_COLUMNS): the review table places cells by position.
         cell('readAccess', readRemoved),
-        cell('editAccess', editRemoved),
         { key: 'createAccess' },
+        cell('editAccess', editRemoved),
         { key: 'deleteAccess' },
         { key: 'viewAllAccess' },
         { key: 'modifyAllAccess' }

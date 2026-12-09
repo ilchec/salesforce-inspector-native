@@ -3,6 +3,7 @@ import {
   buildDirtyObjectPermissionGrantList,
   buildFlsDryRun,
   buildGrantKey,
+  FLS_DRY_RUN_COLUMNS,
   buildGrantStateMap,
   buildMatrixRows,
   buildObjectPermissionStateMap,
@@ -215,6 +216,16 @@ describe('buildFlsDryRun', () => {
     expect(fieldRow.issues).toEqual([]);
     expect(cellOf(fieldRow, 'readAccess')).toMatchObject({ oldValue: 'No', newValue: 'Yes', problem: false });
     expect(cellOf(fieldRow, 'editAccess')).toEqual({ key: 'editAccess', value: 'No' });
+  });
+
+  it('puts every cell under its own column', () => {
+    const { rows } = buildFlsDryRun({
+      ...base,
+      dirtyGrants: new Map([['Phone::PS_A', { readAccess: true, editAccess: true }]]),
+      dirtyObjectPermissions: new Map([['PS_B', { ...defaultObjectPermissionState(), readAccess: true }]])
+    });
+    const columnKeys = FLS_DRY_RUN_COLUMNS.map((column) => column.key);
+    rows.forEach((row) => expect(row.cells.map((cell) => cell.key)).toEqual(columnKeys));
   });
 
   it('flags removed access in red, and adds no object Read for a revoke', () => {

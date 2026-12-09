@@ -41,6 +41,12 @@ describe('c-inspector-native-search-select', () => {
     expect(input(element).value).toBe('Contact (Contact)');
   });
 
+  it('shows a value that is not one of the options', async () => {
+    const element = build({ value: 'Transport' });
+    await flush();
+    expect(input(element).value).toBe('Transport');
+  });
+
   it('narrows the list as you type, labels starting with the text first', async () => {
     const element = build();
     await type(element, 'acc');

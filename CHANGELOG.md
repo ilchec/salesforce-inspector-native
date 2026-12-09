@@ -43,6 +43,12 @@
   - Permission Risk: long usernames wrap, dates stay on one line, and the note under the table has
     its missing space back. Same fix for the Tab Settings text.
   - The Columns button is no longer announced twice.
+  - FLS Matrix's save review showed a field's Edit change under "Create"; it's now under "Edit".
+  - A search dropdown now shows a value that isn't one of its options (for example "Transport" pasted
+    into Create Records' Industry), so you can see what needs fixing next to the red cell.
+- **Re-recorded demo and setup videos** for the current app: the new Create Records check, the
+  search dropdowns, Impact Analysis in both directions, the review steps before saving, and Audit
+  Logs. The project site has an Audit Logs section and counts seventeen tools.
 
 - **New: Impact Analysis covers all metadata the Dependency API tracks, in both directions.** Pick a
   metadata type (Object, Field, Apex Class, Trigger, Flow, Lightning Web Component, Aura Component,

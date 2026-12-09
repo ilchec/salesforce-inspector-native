@@ -89,7 +89,8 @@ export default class InspectorNativeSearchSelect extends LightningElement {
 
   get inputValue() {
     if (this.isTyping) return this.query;
-    return this.selectedOption ? this.selectedOption.label : '';
+    // A value that isn't one of the options (an invalid picklist value from an import) is still shown.
+    return this.selectedOption ? this.selectedOption.label : String(this._value ?? '');
   }
 
   get inputPlaceholder() {

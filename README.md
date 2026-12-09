@@ -6,7 +6,7 @@
 ![Salesforce API 67.0](https://img.shields.io/badge/Salesforce%20API-67.0-00A1E0)
 ![No browser extension](https://img.shields.io/badge/install-metadata%20only-0176D3)
 
-Sixteen admin and developer tools in one Lightning app: query and bulk-edit data, export and mask
+Seventeen admin and developer tools in one Lightning app: query and bulk-edit data, export and mask
 it, explore and change schema, manage permissions, and inspect users and org limits. It installs as
 plain Salesforce metadata, so there's no browser extension, Data Loader or local install.
 
@@ -126,7 +126,7 @@ The one exception is **Delete Selected** in Data Export & Query, which deletes a
 ## Showing or hiding tools
 
 Each tool has a record in the **Salesforce Inspector Native Tab** custom metadata type with an
-**Is Enabled** checkbox. All sixteen are enabled by default. To hide one: Setup → Custom Metadata
+**Is Enabled** checkbox. All seventeen are enabled by default. To hide one: Setup → Custom Metadata
 Types → Salesforce Inspector Native Tab → Manage Records → edit the record → clear Is Enabled. The
 change takes effect the next time the app loads, with no redeploy. In the app, **Tab Settings**
 links straight there.
