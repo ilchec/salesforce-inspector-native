@@ -2,6 +2,7 @@ import getAssignableItems from '@salesforce/apex/InspectorNativePermissionAssign
 import searchUsers from '@salesforce/apex/InspectorNativePermissionAssignment.searchUsers';
 import assignPermissions from '@salesforce/apex/InspectorNativePermissionAssignment.assignPermissions';
 import previewAssignments from '@salesforce/apex/InspectorNativePermissionAssignment.previewAssignments';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
 import { ASSIGNMENT_DRY_RUN_COLUMNS, buildAssignmentDryRun } from 'c/inspectorNativePermissionsGroupsUtils';
 import { LightningElement, wire } from 'lwc';
 
@@ -314,6 +315,17 @@ export default class InspectorNativePermissionsGroups extends LightningElement {
     try {
       this._assignmentResults = await assignPermissions(this.assignmentArguments());
       this.step = 'results';
+      logChange({
+        tool: 'Permissions and Groups',
+        action: 'Assign permissions',
+        target: [...new Set(this._assignmentResults.map((result) => result.targetLabel))].join(', '),
+        items: this._assignmentResults.map((result) => ({
+          name: `${result.userLabel} → ${result.targetLabel}`,
+          operation: TYPE_LABELS[result.targetType] ?? result.targetType,
+          success: result.success,
+          message: result.message
+        }))
+      });
     } catch (error) {
       this.assignErrorText = error?.body?.message ?? error?.message ?? 'Unknown error assigning permissions';
     } finally {

@@ -3,6 +3,7 @@ import getFieldPermissionMatrix from '@salesforce/apex/InspectorNativeFlsMatrix.
 import saveFieldPermissions from '@salesforce/apex/InspectorNativeFlsMatrix.saveFieldPermissions';
 import getQueryableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getQueryableObjects';
 import { refreshApex } from '@salesforce/apex';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
 import {
   buildDirtyGrantList,
   buildDirtyObjectPermissionGrantList,
@@ -375,6 +376,20 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     const objectGrantsJson = JSON.stringify(objectGrants);
     this.isSaving = true;
     this.errorText = undefined;
+    const objectApiName = this._selectedObjectApiName;
+    const labelById = new Map(this.permissionSets.map((permissionSet) => [permissionSet.id, permissionSet.label]));
+    const access = (read, edit) => (edit ? 'Read/Edit' : read ? 'Read' : 'No access');
+    const changes = [
+      ...objectGrants.map((grant) => ({
+        name: `${labelById.get(grant.permissionSetId) ?? grant.permissionSetId}: ${objectApiName} object permissions`,
+        operation: 'object access'
+      })),
+      ...grants.map((grant) => ({
+        name: `${labelById.get(grant.permissionSetId) ?? grant.permissionSetId}: ${grant.fieldApiName} → ${access(grant.readAccess, grant.editAccess)}`,
+        operation: 'field access'
+      }))
+    ];
+    let saveError;
     try {
       // Two calls in sequence: the field grants need the object Read committed first (see
       // InspectorNativeFlsMatrix).
@@ -386,9 +401,17 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
       this.isReviewing = false;
       showToast(this, 'Success', 'Object and field permissions saved', 'success');
     } catch (error) {
-      this.errorText = `Saving the permissions failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
+      saveError = error?.body?.message ?? error?.message ?? 'Unknown error';
+      this.errorText = `Saving the permissions failed: ${saveError}`;
     } finally {
       this.isSaving = false;
+      // The save is all or nothing, so every change shares its result.
+      logChange({
+        tool: 'FLS Matrix',
+        action: 'Save field permissions',
+        target: objectApiName,
+        items: changes.map((change) => ({ ...change, success: !saveError, message: saveError }))
+      });
     }
   }
 }

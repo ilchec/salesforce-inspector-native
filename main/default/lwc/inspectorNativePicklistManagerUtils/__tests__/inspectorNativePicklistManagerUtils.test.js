@@ -1,4 +1,4 @@
-import { appendNewValue, filterPicklistFields, isDuplicatePicklistValue, moveValue, toggleValueActive, updateValueLabel } from 'c/inspectorNativePicklistManagerUtils';
+import { appendNewValue, describePicklistChanges, filterPicklistFields, isDuplicatePicklistValue, moveValue, toggleValueActive, updateValueLabel } from 'c/inspectorNativePicklistManagerUtils';
 
 function buildFakeObjectInfo() {
   return {
@@ -148,5 +148,25 @@ describe('moveValue', () => {
   it('does not mutate the original array', () => {
     moveValue(values, 1, -1);
     expect(values.map((v) => v.value)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('describePicklistChanges', () => {
+
+  const a = { value: 'A', label: 'A', isActive: true };
+  const b = { value: 'B', label: 'B', isActive: true };
+
+  it('lists added, deactivated, relabelled and reordered values', () => {
+    const changes = describePicklistChanges([a, b], [{ ...b, isActive: false }, { ...a, label: 'Alpha' }, { value: 'C', label: 'C', isActive: true }]);
+    expect(changes).toEqual([
+      { name: 'B', operation: 'deactivate' },
+      { name: 'A: "A" → "Alpha"', operation: 'relabel' },
+      { name: 'C', operation: 'add' },
+      { name: 'Value order', operation: 'reorder' }
+    ]);
+  });
+
+  it('returns nothing when nothing changed', () => {
+    expect(describePicklistChanges([a, b], [a, b])).toEqual([]);
   });
 });

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <isExposed>false</isExposed>
+    <description>Audit Logs tab: changes made through Inspector Native's tools and Salesforce's Setup Audit Trail, via InspectorNativeAuditLog (Apex).</description>
+</LightningComponentBundle>

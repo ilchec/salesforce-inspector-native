@@ -12,6 +12,7 @@ import {
 } from 'c/inspectorNativeDataMaskingUtils';
 import { buildUpsertMutation, extractSaveResults } from 'c/inspectorNativeRecordEntryUtils';
 import { showToast } from 'c/inspectorNativeSharedUtils';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
 import { executeMutation } from 'lightning/graphql';
 import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
@@ -314,12 +315,12 @@ export default class InspectorNativeDataMasking extends LightningElement {
     if (this.isApplyDisabled) return;
     this.isApplying = true;
     this.errorText = undefined;
+    const fields = this.maskableFields.filter((field) => this._selectedFieldApiNames.includes(field.apiName));
+    const results = [];
     try {
-      const fields = this.maskableFields.filter((field) => this._selectedFieldApiNames.includes(field.apiName));
       const columns = buildMaskingColumns(fields);
       const rows = buildMaskingRows(this._previewRows);
       const matchedIdByClientId = buildMatchedIdMap(this._previewRows);
-      const results = [];
       for (let i = 0; i < rows.length; i += APPLY_BATCH_SIZE) {
         const batch = rows.slice(i, i + APPLY_BATCH_SIZE);
         const mutation = buildUpsertMutation(this._selectedObjectApiName, columns, batch, matchedIdByClientId);
@@ -341,6 +342,20 @@ export default class InspectorNativeDataMasking extends LightningElement {
     } finally {
       this.isApplying = false;
       this.applyStatus = undefined;
+      // Only record Ids and errors are logged, never the masked values.
+      const fieldNames = fields.map((field) => field.apiName).join(', ');
+      logChange({
+        tool: 'Data Masking',
+        action: 'Mask records',
+        target: `${this._selectedObjectApiName}: ${fieldNames}`,
+        items: results.map((result) => ({
+          name: result.recordId ?? result.clientId,
+          recordId: result.recordId,
+          operation: 'mask',
+          success: result.success,
+          message: result.errorMessage
+        }))
+      });
     }
   }
 }

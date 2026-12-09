@@ -1,0 +1,87 @@
+.page-container {
+  max-width: 100%;
+  position: relative;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.control {
+  width: 10rem;
+}
+
+.control-wide {
+  width: 15rem;
+}
+
+.control-checkbox {
+  padding-bottom: 0.5rem;
+}
+
+.control-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.table-wrapper {
+  margin-top: 0.5rem;
+  overflow-x: auto;
+}
+
+.col-toggle {
+  width: 2.5rem;
+}
+
+.col-date {
+  width: 11rem;
+}
+
+.col-wide {
+  width: 25%;
+}
+
+.col-wider {
+  width: 50%;
+}
+
+.wrap-cell,
+.item-name {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.detail-row > td {
+  background: var(--slds-g-color-neutral-base-95, #f3f3f3);
+}
+
+.detail-table {
+  background: transparent;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge_ok {
+  background: #cdefc4;
+  color: #194e31;
+}
+
+.status-badge_warn {
+  background: #fbe9b7;
+  color: #5c3c00;
+}
+
+.status-badge_error {
+  background: #fddde3;
+  color: #8e030f;
+}

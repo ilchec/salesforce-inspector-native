@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>Inspector Native Audit Log</label>
+    <pluralLabel>Inspector Native Audit Logs</pluralLabel>
+    <nameField>
+        <displayFormat>AL-{000000}</displayFormat>
+        <label>Log Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <deploymentStatus>Deployed</deploymentStatus>
+    <sharingModel>Private</sharingModel>
+    <externalSharingModel>Private</externalSharingModel>
+    <enableActivities>false</enableActivities>
+    <enableBulkApi>true</enableBulkApi>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>false</enableHistory>
+    <enableReports>true</enableReports>
+    <enableSearch>false</enableSearch>
+    <enableSharing>true</enableSharing>
+    <enableStreamingApi>false</enableStreamingApi>
+    <visibility>Public</visibility>
+    <description>One record per save made through a Salesforce Inspector Native tool (records saved or deleted, fields created, permissions changed...): who, when, which tool, and the result of each row. Written by InspectorNativeAuditLog; users can read their own entries, the Admin permission set reads all.</description>
+</CustomObject>

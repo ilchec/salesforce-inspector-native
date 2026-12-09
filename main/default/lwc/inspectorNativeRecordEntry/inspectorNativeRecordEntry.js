@@ -42,6 +42,7 @@ import {
   navigateToRecord,
   showToast
 } from 'c/inspectorNativeSharedUtils';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
 import { executeMutation, graphql } from 'lightning/graphql';
 import { NavigationMixin } from 'lightning/navigation';
 import { getObjectInfo, getPicklistValuesByRecordType } from 'lightning/uiObjectInfoApi';
@@ -1464,6 +1465,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       this.setError(error);
     } finally {
       this.isSaving = false;
+      this.logSaveResults('Save records');
       this.clearCheck();
       // Results show whatever was attempted, including batches saved before an error.
       if (this._saveResults.length > 0) {
@@ -1682,6 +1684,7 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
       this.setError(error);
     } finally {
       this.isDeleting = false;
+      this.logSaveResults('Delete records');
       this._deleteDryRun = undefined;
       this._uiState = this._saveResults.length > 0 ? UI_STATE_RESULTS : UI_STATE_GRID;
     }
@@ -1705,6 +1708,25 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
         values: valuesByClientId.get(result.clientId)
       }))
     ];
+  }
+
+  // One change log entry per save or delete; rows left unchanged wrote nothing and are left out.
+  logSaveResults(action) {
+    const items = this._saveResults
+      .filter((result) => result.operation !== 'unchanged')
+      .map((result) => ({
+        name: result.recordName || `Row ${result.rowNumber}`,
+        recordId: result.success ? result.detail : null,
+        operation: result.operation,
+        success: result.success,
+        message: result.success ? null : result.detail
+      }));
+    logChange({
+      tool: this.queryMode ? 'Data Export & Query' : 'Create Records',
+      action,
+      target: this._layoutContext?.objectApiName,
+      items
+    });
   }
 
   handleBackToGrid() {

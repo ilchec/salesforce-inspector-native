@@ -8,7 +8,7 @@ const ABOUT_NAV_NAME = 'about';
 // Bump this by hand alongside any deploy-worthy change - the whole point is a glance at the nav
 // column confirming which build is actually running in the org, especially useful mid-debugging
 // when it's not otherwise obvious whether the latest fix actually made it into a deploy.
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.10.0';
 
 // One entry per toggleable tab. developerName matches a Salesforce_Inspector_Native_Tab__mdt
 // record; name is the internal nav key; category picks the nav section (see navSections).
@@ -34,6 +34,7 @@ const TABS = [
   { name: 'recordAccess', label: 'Record Access Inspector', developerName: 'Record_Access', category: CATEGORY_USERS_SECURITY },
   { name: 'userComparison', label: 'User Comparison', developerName: 'User_Comparison', category: CATEGORY_USERS_SECURITY },
   { name: 'permissionRisk', label: 'Permission Risk', developerName: 'Permission_Risk', category: CATEGORY_USERS_SECURITY },
+  { name: 'auditLogs', label: 'Audit Logs', developerName: 'Audit_Logs', category: CATEGORY_USERS_SECURITY },
   { name: 'limitsLicenses', label: 'Limits and Licenses', developerName: 'Limits_And_Licenses', category: CATEGORY_ORG_INFO }
 ];
 
@@ -178,6 +179,10 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
 
   get isPermissionRiskActive() {
     return this.selectedTab === 'permissionRisk';
+  }
+
+  get isAuditLogsActive() {
+    return this.selectedTab === 'auditLogs';
   }
 
   get isDataMaskingActive() {

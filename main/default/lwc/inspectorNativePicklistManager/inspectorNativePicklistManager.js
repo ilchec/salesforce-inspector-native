@@ -1,7 +1,8 @@
 import getPicklistValues from '@salesforce/apex/InspectorNativePicklistManager.getPicklistValues';
 import savePicklistValues from '@salesforce/apex/InspectorNativePicklistManager.savePicklistValues';
 import getQueryableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getQueryableObjects';
-import { appendNewValue, filterPicklistFields, isDuplicatePicklistValue, moveValue, toggleValueActive, updateValueLabel } from 'c/inspectorNativePicklistManagerUtils';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
+import { appendNewValue, describePicklistChanges, filterPicklistFields, isDuplicatePicklistValue, moveValue, toggleValueActive, updateValueLabel } from 'c/inspectorNativePicklistManagerUtils';
 import { showToast } from 'c/inspectorNativeSharedUtils';
 import { getObjectInfo } from 'lightning/uiObjectInfoApi';
 import { LightningElement, wire } from 'lwc';
@@ -203,18 +204,28 @@ export default class InspectorNativePicklistManager extends LightningElement {
     if (this.isSaveDisabled) return;
     this.isSaving = true;
     this.errorText = undefined;
+    const changes = describePicklistChanges(JSON.parse(this._originalValuesJson), this._values);
+    let saveError;
     try {
       const result = await savePicklistValues({ customFieldId: this._customFieldId, valuesJson: JSON.stringify(this._values) });
       if (result.success) {
         this._originalValuesJson = JSON.stringify(this._values);
         showToast(this, 'Success', 'Picklist values saved', 'success');
       } else {
-        this.errorText = `Saving the picklist values failed: ${result.message ?? 'Unknown error'}`;
+        saveError = result.message ?? 'Unknown error';
+        this.errorText = `Saving the picklist values failed: ${saveError}`;
       }
     } catch (error) {
-      this.errorText = `Saving the picklist values failed: ${error?.body?.message ?? error?.message ?? 'Unknown error'}`;
+      saveError = error?.body?.message ?? error?.message ?? 'Unknown error';
+      this.errorText = `Saving the picklist values failed: ${saveError}`;
     } finally {
       this.isSaving = false;
+      logChange({
+        tool: 'Picklist Manager',
+        action: 'Save picklist values',
+        target: `${this._selectedObjectApiName}.${this._selectedFieldApiName}`,
+        items: changes.map((change) => ({ ...change, success: !saveError, message: saveError }))
+      });
     }
   }
 }

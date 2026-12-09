@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Succeeded_Count__c</fullName>
+    <label>Succeeded</label>
+    <type>Number</type>
+    <precision>9</precision>
+    <scale>0</scale>
+    <description>How many items (records, fields, assignments...) were written.</description>
+</CustomField>

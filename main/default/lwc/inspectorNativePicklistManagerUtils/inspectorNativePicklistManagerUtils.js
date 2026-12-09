@@ -64,3 +64,31 @@ export function moveValue(values, index, direction) {
   updated[targetIndex] = moved;
   return updated;
 }
+
+/**
+ * What a save changes, one entry per change, for the change log: { name, operation } with operation
+ * add, activate, deactivate, relabel or reorder (one entry for the whole order).
+ */
+export function describePicklistChanges(originalValues, values) {
+  const originalByValue = new Map(originalValues.map((value) => [value.value, value]));
+  const changes = [];
+  values.forEach((value) => {
+    const original = originalByValue.get(value.value);
+    if (!original) {
+      changes.push({ name: value.value, operation: 'add' });
+      return;
+    }
+    if (original.isActive !== value.isActive) {
+      changes.push({ name: value.value, operation: value.isActive ? 'activate' : 'deactivate' });
+    }
+    if (original.label !== value.label) {
+      changes.push({ name: `${value.value}: "${original.label}" → "${value.label}"`, operation: 'relabel' });
+    }
+  });
+  const kept = values.filter((value) => originalByValue.has(value.value)).map((value) => value.value);
+  const originalOrder = originalValues.map((value) => value.value).filter((value) => kept.includes(value));
+  if (kept.join('\n') !== originalOrder.join('\n')) {
+    changes.push({ name: 'Value order', operation: 'reorder' });
+  }
+  return changes;
+}

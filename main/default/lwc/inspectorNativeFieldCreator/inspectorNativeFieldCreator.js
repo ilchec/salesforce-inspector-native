@@ -3,6 +3,7 @@ import grantFieldPermissions from '@salesforce/apex/InspectorNativeFieldPermissi
 import getExistingFieldApiNames from '@salesforce/apex/InspectorNativeFieldCreator.getExistingFieldApiNames';
 import deployCustomFields from '@salesforce/apex/InspectorNativeFieldCreator.deployCustomFields';
 import getCreatableObjects from '@salesforce/apex/InspectorNativeObjectPicker.getCreatableObjects';
+import { logChange } from 'c/inspectorNativeAuditLogUtils';
 import InspectorNativeFieldOptions from 'c/inspectorNativeFieldOptions';
 import { buildFieldCreationDryRun, FIELD_CREATION_DRY_RUN_COLUMNS } from 'c/inspectorNativeFieldCreatorUtils';
 import InspectorNativeFieldPermissions from 'c/inspectorNativeFieldPermissions';
@@ -405,6 +406,17 @@ export default class InspectorNativeFieldCreator extends LightningElement {
       const results = await deployCustomFields({ fieldSpecsJson: JSON.stringify(fieldSpecs) });
       this._deployResults = await this.applyPermissionGrants(results, rowsBeingDeployed);
       this.isReviewing = false;
+      logChange({
+        tool: 'Field Creator',
+        action: 'Create fields',
+        target: this._selectedObjectApiName,
+        items: this._deployResults.map((result) => ({
+          name: result.apiName,
+          operation: 'create',
+          success: result.success,
+          message: result.success ? result.permissionWarning : result.message
+        }))
+      });
     } catch (error) {
       this.deployErrorText = error?.body?.message ?? error?.message ?? 'Unknown error deploying fields';
     } finally {
