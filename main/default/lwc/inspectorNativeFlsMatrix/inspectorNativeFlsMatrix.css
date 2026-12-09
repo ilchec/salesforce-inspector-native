@@ -52,7 +52,9 @@
   min-width: 10rem;
 }
 
-thead .matrix-field-col {
+/* Must beat ".matrix-table thead tr:first-child th" (z-index 2), or the other header cells slide over
+   the Field header when scrolling sideways. */
+.matrix-table thead tr th.matrix-field-col {
   z-index: 3;
   background: #f3f3f3;
 }
@@ -89,4 +91,9 @@ thead .matrix-field-col {
 .dry-run-summary {
   list-style: disc;
   margin-left: 1.25rem;
+}
+
+/* On a narrow screen the buttons drop below the summary as one group instead of splitting. */
+.summary-row {
+  gap: 0.5rem;
 }

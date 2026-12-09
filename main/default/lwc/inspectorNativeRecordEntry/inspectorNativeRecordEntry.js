@@ -769,7 +769,8 @@ export default class InspectorNativeRecordEntry extends NavigationMixin(Lightnin
           const cellNote = annotation?.cells.get(column.apiName);
           return {
             ...column,
-            required: this.effectiveRequired(column),
+            // A field you can't edit (Id, CreatedDate, anything in view mode) isn't "required" of you.
+            required: this.effectiveRequired(column) && this.effectiveEditable(column),
             editable: this.effectiveEditable(column),
             notEditable: !this.effectiveEditable(column),
             value: row.values[column.apiName] ?? null,

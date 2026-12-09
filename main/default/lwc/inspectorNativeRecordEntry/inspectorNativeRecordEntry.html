@@ -351,7 +351,7 @@
                 <th class="row-action-col" scope="col"><span class="slds-assistive-text">Row Actions</span></th>
                 <th class="status-col" scope="col">Row</th>
                 <template for:each={columnGroups} for:item="group">
-                  <th key={group.id} colspan={group.columnCount} scope="colgroup" class="slds-text-align_center">
+                  <th key={group.id} colspan={group.columnCount} scope="colgroup" class="slds-text-align_left">
                     <div class="slds-truncate" title={group.heading}>{group.heading}</div>
                   </th>
                 </template>
@@ -412,6 +412,7 @@
                             lwc:else
                             type="text"
                             class="raw-cell-input"
+                            aria-label={cell.label}
                             value={cell.rawValue}
                             data-row-id={row.clientId}
                             data-api-name={cell.apiName}

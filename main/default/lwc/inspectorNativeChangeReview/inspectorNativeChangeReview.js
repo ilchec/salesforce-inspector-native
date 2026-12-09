@@ -1,12 +1,15 @@
 import { LightningElement, api } from 'lwc';
 
+const FINE_ROWS_OPEN_LIMIT = 10;
+
 /**
  * The dry run table shared by the tools that change permissions and metadata.
  *
  * columns: [{ key, label }]. The Issues column is inserted after the first issuesAfter columns.
  * rows: [{ key, issues: [string], cells: [{ key, value } | { key, oldValue, newValue, problem }] }].
  * A cell with oldValue shows it struck through before the new value; problem cells are red.
- * Rows with issues come first and are always shown; the rest are collapsed under "Looks fine".
+ * Rows with issues come first and are always shown; the rest go under "Looks fine", folded unless
+ * nothing needs attention and there are few enough to read at a glance.
  */
 export default class InspectorNativeChangeReview extends LightningElement {
   @api columns = [];
@@ -14,7 +17,8 @@ export default class InspectorNativeChangeReview extends LightningElement {
   @api issuesAfter = 1;
   @api noun = 'change';
 
-  _showFine = false;
+  // undefined until the user clicks Show/Hide; until then isFineOpenByDefault decides.
+  _showFine;
 
   get headColumns() {
     const columns = (this.columns ?? []).map((column) => ({ key: column.key, label: column.label, isIssues: false }));
@@ -54,7 +58,12 @@ export default class InspectorNativeChangeReview extends LightningElement {
   }
 
   get fineRows() {
-    return this._showFine ? this.fineRowsAll.map((row) => this.formatRow(row)) : [];
+    return this.showFine ? this.fineRowsAll.map((row) => this.formatRow(row)) : [];
+  }
+
+  // A short, clean dry run is shown open: hiding one change behind "Show" only costs a click.
+  get isFineOpenByDefault() {
+    return !this.hasAttention && this.fineRowsAll.length <= FINE_ROWS_OPEN_LIMIT;
   }
 
   // Whether any row has issues; without any, the Issues column is left out.
@@ -79,18 +88,18 @@ export default class InspectorNativeChangeReview extends LightningElement {
   }
 
   get showFine() {
-    return this._showFine;
+    return this._showFine ?? this.isFineOpenByDefault;
   }
 
   get fineToggleLabel() {
-    return this._showFine ? 'Hide' : 'Show';
+    return this.showFine ? 'Hide' : 'Show';
   }
 
   get fineToggleIcon() {
-    return this._showFine ? 'utility:chevrondown' : 'utility:chevronright';
+    return this.showFine ? 'utility:chevrondown' : 'utility:chevronright';
   }
 
   handleToggleFine() {
-    this._showFine = !this._showFine;
+    this._showFine = !this.showFine;
   }
 }

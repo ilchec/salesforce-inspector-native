@@ -1,5 +1,5 @@
 <template>
-  <lightning-button-menu label="Columns" icon-name="utility:down" alternative-text="Show or hide columns" menu-alignment="right" onselect={handleSelect}>
+  <lightning-button-menu label="Columns" icon-name="utility:down" menu-alignment="right" onselect={handleSelect}>
     <template for:each={columns} for:item="column">
       <lightning-menu-item key={column.name} value={column.name} label={column.label} checked={column.visible}></lightning-menu-item>
     </template>

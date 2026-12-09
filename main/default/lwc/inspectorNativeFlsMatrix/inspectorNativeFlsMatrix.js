@@ -18,8 +18,12 @@ import {
   toggleCellState,
   toggleObjectPermissionState
 } from 'c/inspectorNativeFlsMatrixUtils';
+import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { showToast } from 'c/inspectorNativeSharedUtils';
 import { LightningElement, wire } from 'lwc';
+
+const PREFS_KEY = 'flsMatrix';
+const DEFAULT_PREFS = { objectApiName: '', permissionSetIds: [] };
 
 /**
  * FLS Matrix tab: every FLS-eligible field on an object against the chosen permission sets, with
@@ -43,12 +47,32 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
   _wiredMatrix;
   _dirtyStateByKey = new Map();
   _objectPermissionDirtyByPermissionSetId = new Map();
-  // undefined until the matrix first loads for the selected object, then an empty set: no
-  // permission sets shown until the user picks some. Set once per object in wiredMatrix, so a
-  // refresh after Save keeps the selection.
+  // undefined until the matrix first loads for the selected object, then the remembered permission
+  // sets (none the first time). Set once per object in wiredMatrix, so a refresh after Save keeps
+  // the selection.
   _visiblePermissionSetIds;
+  // The last chosen permission sets, carried to the next object and across visits.
+  _rememberedPermissionSetIds = [];
   _isPermissionSetPickerOpen = false;
   permissionSetFilterTerm = '';
+
+  connectedCallback() {
+    const prefs = loadPrefs(PREFS_KEY, DEFAULT_PREFS);
+    this._rememberedPermissionSetIds = prefs.permissionSetIds;
+    if (prefs.objectApiName) {
+      this._selectedObjectApiName = prefs.objectApiName;
+    }
+  }
+
+  rememberPrefs() {
+    if (this._visiblePermissionSetIds) {
+      this._rememberedPermissionSetIds = [...this._visiblePermissionSetIds];
+    }
+    savePrefs(PREFS_KEY, {
+      objectApiName: this._selectedObjectApiName ?? '',
+      permissionSetIds: this._rememberedPermissionSetIds
+    });
+  }
 
   @wire(getQueryableObjects)
   wiredObjects({ data, error }) {
@@ -79,7 +103,9 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     if (data) {
       this._matrixResult = data;
       if (!this._visiblePermissionSetIds) {
-        this._visiblePermissionSetIds = new Set();
+        // Only ids that still exist: a remembered permission set may have been deleted since.
+        const existingIds = new Set((data.permissionSets ?? []).map((permissionSet) => permissionSet.id));
+        this._visiblePermissionSetIds = new Set(this._rememberedPermissionSetIds.filter((id) => existingIds.has(id)));
       }
     } else if (error) {
       this._matrixResult = undefined;
@@ -139,7 +165,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
   }
 
   get permissionSetPickerToggleLabel() {
-    return this._isPermissionSetPickerOpen ? 'Hide Permission Set Picker' : 'Select Permission Sets';
+    return this._isPermissionSetPickerOpen ? 'Hide Picker' : 'Select Permission Sets';
   }
 
   get matrixSummaryLabel() {
@@ -156,9 +182,16 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     }
     const grantStateByKey = buildGrantStateMap(this._matrixResult.existingGrants);
     const rows = buildMatrixRows(this._matrixResult.fields, this.visiblePermissionSets, grantStateByKey, this._dirtyStateByKey);
+    const labelById = new Map(this.visiblePermissionSets.map((permissionSet) => [permissionSet.id, permissionSet.label]));
+    // Every checkbox reads "R" or "E" on screen; a screen reader needs the field and permission set too.
     return rows.map((row) => ({
       ...row,
-      cells: row.cells.map((cell) => ({ ...cell, cellClass: cell.isDirty ? 'matrix-cell matrix-cell_dirty' : 'matrix-cell' }))
+      cells: row.cells.map((cell) => ({
+        ...cell,
+        cellClass: cell.isDirty ? 'matrix-cell matrix-cell_dirty' : 'matrix-cell',
+        readLabel: `${row.fieldLabel}: Read, ${labelById.get(cell.permissionSetId)}`,
+        editLabel: `${row.fieldLabel}: Edit, ${labelById.get(cell.permissionSetId)}`
+      }))
     }));
   }
 
@@ -176,11 +209,20 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
         this._objectPermissionDirtyByPermissionSetId.get(permissionSet.id) ??
         stateByPermissionSetId.get(permissionSet.id) ??
         defaultObjectPermissionState();
+      const label = (access) => `Object ${access}, ${permissionSet.label}`;
       return {
         permissionSetId: permissionSet.id,
         ...state,
         isDirty,
-        cellClass: isDirty ? 'matrix-cell matrix-cell_dirty' : 'matrix-cell'
+        cellClass: isDirty ? 'matrix-cell matrix-cell_dirty' : 'matrix-cell',
+        labels: {
+          read: label('Read'),
+          create: label('Create'),
+          edit: label('Edit'),
+          delete: label('Delete'),
+          viewAll: label('View All'),
+          modifyAll: label('Modify All')
+        }
       };
     });
   }
@@ -215,6 +257,7 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
     this._isPermissionSetPickerOpen = false;
     this.permissionSetFilterTerm = '';
     this.errorText = undefined;
+    this.rememberPrefs();
   }
 
   handleTogglePermissionSetPicker() {
@@ -228,17 +271,20 @@ export default class InspectorNativeFlsMatrix extends LightningElement {
 
   handlePermissionSetSelectionChange(event) {
     this._visiblePermissionSetIds = new Set(event.detail.value);
+    this.rememberPrefs();
   }
 
   // Applies to the permission sets the filter currently shows (all of them when it's empty).
   handleSelectAllPermissionSets() {
     const filteredIds = this.permissionSetPickerOptions.map((option) => option.value);
     this._visiblePermissionSetIds = new Set([...(this._visiblePermissionSetIds ?? []), ...filteredIds]);
+    this.rememberPrefs();
   }
 
   handleDeselectAllPermissionSets() {
     const filteredIds = new Set(this.permissionSetPickerOptions.map((option) => option.value));
     this._visiblePermissionSetIds = new Set([...(this._visiblePermissionSetIds ?? [])].filter((id) => !filteredIds.has(id)));
+    this.rememberPrefs();
   }
 
   handleCellToggle(event) {

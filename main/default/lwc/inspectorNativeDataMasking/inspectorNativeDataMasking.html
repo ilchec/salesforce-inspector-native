@@ -113,7 +113,7 @@
             <tr class="slds-line-height_reset">
               <th scope="col">Record Id</th>
               <template for:each={previewFieldHeaders} for:item="field">
-                <th key={field.apiName} scope="col">{field.label} (original -&gt; masked)</th>
+                <th key={field.apiName} scope="col">{field.label} (original → masked)</th>
               </template>
             </tr>
           </thead>
@@ -124,7 +124,7 @@
                 <template for:each={row.cells} for:item="cell">
                   <td key={cell.apiName} class="sin-wrap">
                     <span class="original-value">{cell.original}</span>
-                    <span class="arrow">-&gt;</span>
+                    <span class="arrow">→</span>
                     <span class="masked-value">{cell.masked}</span>
                   </td>
                 </template>

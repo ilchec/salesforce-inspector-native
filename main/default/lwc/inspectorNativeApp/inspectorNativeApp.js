@@ -93,7 +93,7 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
 
   _enabledByDeveloperName = {};
   _previousOverscroll;
-  _stickyTopMeasured = false;
+  _stickyTop;
   _onResize;
 
   connectedCallback() {
@@ -105,11 +105,10 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
     window.addEventListener('resize', this._onResize);
   }
 
+  // Measured on every render, not once: on the first render Lightning's header can still be mid-layout
+  // (a reading of 308px instead of 138px squeezed the nav to half the window).
   renderedCallback() {
-    if (!this._stickyTopMeasured) {
-      this._stickyTopMeasured = true;
-      this.measureStickyTop();
-    }
+    this.measureStickyTop();
   }
 
   disconnectedCallback() {
@@ -132,7 +131,13 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
     } catch {
       bottom = 0;
     }
-    this.template.host.style.setProperty('--sin-sticky-top', `${Math.round(bottom)}px`);
+    // A header taller than 40% of the window is a reading taken mid-layout, not a real header.
+    if (bottom > window.innerHeight * 0.4) return;
+    const value = `${Math.round(bottom)}px`;
+    if (value !== this._stickyTop) {
+      this._stickyTop = value;
+      this.template.host.style.setProperty('--sin-sticky-top', value);
+    }
   }
 
   // A wide table can make the page itself scroll sideways (the record grid has no scroll wrapper of its

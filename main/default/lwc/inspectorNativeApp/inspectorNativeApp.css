@@ -10,8 +10,9 @@
   width: 15rem;
   flex-shrink: 0;
   position: sticky;
-  top: calc(var(--sin-sticky-top, 0px) + 1rem);
-  max-height: calc(100vh - var(--sin-sticky-top, 0px) - 2rem);
+  /* 0.75rem matches Lightning's page padding above the tab, so the nav doesn't jump when it starts sticking. */
+  top: calc(var(--sin-sticky-top, 0px) + 0.75rem);
+  max-height: calc(100vh - var(--sin-sticky-top, 0px) - 1.5rem);
   overflow-y: auto;
 }
 

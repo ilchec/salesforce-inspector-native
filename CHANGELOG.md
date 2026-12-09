@@ -22,6 +22,21 @@
 - **Shorter introductions**: Permission Risk, Impact Analysis and Translation Finder show one line,
   with the details behind "How this works" (remembered when opened).
 - Filter rows of Permission Risk, Audit Logs and Schema Explorer stay visible while scrolling.
+- **FLS Matrix remembers** the object and the permission sets you picked. Its checkboxes say which
+  field, permission and permission set they belong to when read by a screen reader. The picker
+  button is shorter ("Hide Picker"), so the buttons fit beside the summary.
+- **Change Review** opens the list of unchanged-but-checked rows by itself when it is short (10 or
+  fewer) and nothing needs attention.
+- Fixes found while testing in the browser:
+  - The left menu no longer shrinks to half the window height on first load, and stays put while
+    scrolling.
+  - Data Masking shows "original → masked" without splitting the arrow onto its own line.
+  - Picklist Manager's Active switch no longer prints "Active"/"Inactive" beside every value.
+  - Create Records: cells you can't edit (Id, dates set by Salesforce) aren't marked required, cells
+    have a name for screen readers, and the table view's cell borders are lighter.
+  - Permission Risk: long usernames wrap, dates stay on one line, and the note under the table has
+    its missing space back. Same fix for the Tab Settings text.
+  - The Columns button is no longer announced twice.
 
 - **New: Impact Analysis covers all metadata the Dependency API tracks, in both directions.** Pick a
   metadata type (Object, Field, Apex Class, Trigger, Flow, Lightning Web Component, Aura Component,

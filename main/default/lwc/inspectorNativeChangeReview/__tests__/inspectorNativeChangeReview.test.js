@@ -42,6 +42,23 @@ describe('c-inspector-native-change-review', () => {
     expect(element.shadowRoot.textContent).toContain('Sales');
   });
 
+  it('opens a short list of fine rows when nothing needs attention', () => {
+    const element = createElement('c-inspector-native-change-review', { is: InspectorNativeChangeReview });
+    Object.assign(element, { columns, rows: [rows[0]], noun: 'change' });
+    document.body.appendChild(element);
+    expect(element.shadowRoot.textContent).toContain('Sales');
+    expect(element.shadowRoot.querySelector('.review-toggle').textContent).toContain('Hide');
+  });
+
+  it('keeps a long list of fine rows folded', () => {
+    const many = Array.from({ length: 11 }, (_, index) => ({ ...rows[0], key: `r${index}` }));
+    const element = createElement('c-inspector-native-change-review', { is: InspectorNativeChangeReview });
+    Object.assign(element, { columns, rows: many, noun: 'change' });
+    document.body.appendChild(element);
+    expect(element.shadowRoot.textContent).toContain('Looks fine: 11 changes');
+    expect(element.shadowRoot.textContent).not.toContain('Sales');
+  });
+
   it('leaves out the Issues column when no row has issues', () => {
     const element = createElement('c-inspector-native-change-review', { is: InspectorNativeChangeReview });
     Object.assign(element, { columns, rows: [rows[0]], noun: 'change' });

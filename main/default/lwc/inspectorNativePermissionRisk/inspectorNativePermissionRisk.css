@@ -169,3 +169,12 @@
   background: #e5e5e5;
   color: #181818;
 }
+
+/* A long username may break so the column doesn't squeeze the others; a date stays on one line. */
+.username {
+  overflow-wrap: anywhere;
+}
+
+.date-line {
+  white-space: nowrap;
+}
