@@ -94,18 +94,29 @@ access, and it doesn't include Modify All Data or View All Data. Assign it toget
 permission set to delegated admins. Someone without a needed permission gets a message naming it
 when they try the action.
 
-If Translation Workbench is on in your org, Salesforce requires Manage Translation alongside
-Customize Application, and deploying the Admin set fails until you add it. Add this to
-`Salesforce_Inspector_Native_Admin.permissionset-meta.xml` before deploying:
+If Translation Workbench or Territory Management is on in your org, Salesforce makes Customize
+Application depend on another permission, and deploying the Admin set fails with an error naming it:
+
+- **Manage Translation** (`ManageTranslation`) when Translation Workbench is on.
+- **Manage Territories** (`ManageTerritories`) when Territory Management is on.
+
+Add a block for each permission the error names to
+`main/default/permissionsets/Salesforce_Inspector_Native_Admin.permissionset-meta.xml`, next to the
+other `<userPermissions>` entries, and deploy again:
 
 ```xml
 <userPermissions>
     <enabled>true</enabled>
     <name>ManageTranslation</name>
 </userPermissions>
+<userPermissions>
+    <enabled>true</enabled>
+    <name>ManageTerritories</name>
+</userPermissions>
 ```
 
-It isn't included by default because orgs without Translation Workbench reject it.
+Add only the ones your org asks for: they aren't included by default because orgs without the
+feature don't know the permission and reject it.
 
 Record access works as everywhere else in Salesforce: a user can edit or delete a record only when
 their object permissions and sharing allow it. Data Export & Query disables Edit or Delete for
