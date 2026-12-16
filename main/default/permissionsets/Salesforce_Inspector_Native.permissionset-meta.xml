@@ -78,6 +78,14 @@
         <apexClass>InspectorNativeAuditLog</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>InspectorNativeDebugLogs</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>InspectorNativeTraceFlags</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customMetadataTypeAccesses>
         <enabled>true</enabled>
         <name>Salesforce_Inspector_Native_Tab__mdt</name>

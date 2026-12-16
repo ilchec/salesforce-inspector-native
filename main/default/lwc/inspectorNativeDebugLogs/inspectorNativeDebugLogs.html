@@ -1,0 +1,154 @@
+<template>
+  <div class="slds-p-around_medium page-container">
+    <template lwc:if={openLog}>
+      <c-inspector-native-debug-log-viewer log={openLog} text={openLogText} onclose={handleCloseViewer}></c-inspector-native-debug-log-viewer>
+    </template>
+
+    <template lwc:else>
+      <section class="logging-section">
+        <h2 class="slds-text-heading_small slds-m-bottom_x-small">Logging</h2>
+        <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
+          Salesforce saves debug logs only while a user is being traced. Turn logging on, reproduce the problem, then open the log below. Needs View All Data.
+        </p>
+
+        <div lwc:if={loggingError} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-bottom_small" role="alert">
+          <span>{loggingError}</span>
+        </div>
+
+        <template lwc:if={hasFlags}>
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table flags-table">
+            <thead>
+              <tr class="slds-line-height_reset">
+                <th scope="col">Traced</th>
+                <th scope="col">Type</th>
+                <th scope="col">Debug level</th>
+                <th scope="col">Time left</th>
+                <th scope="col" class="col-flag-actions"><span class="slds-assistive-text">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <template for:each={flagRows} for:item="flag">
+                <tr key={flag.id}>
+                  <td class="slds-truncate" title={flag.entityName}>{flag.entityName}</td>
+                  <td>{flag.typeText}</td>
+                  <td class="slds-truncate" title={flag.debugLevelName}>{flag.debugLevelName}</td>
+                  <td>{flag.timeLeft}</td>
+                  <td class="flag-actions">
+                    <lightning-button label="+1 hour" data-id={flag.id} onclick={handleExtend} disabled={isWorking}></lightning-button>
+                    <lightning-button label="Turn off" variant="destructive-text" data-id={flag.id} onclick={handleStop} disabled={isWorking}></lightning-button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </template>
+        <p lwc:elseif={isLoadingState} class="slds-text-color_weak">Loading trace flags...</p>
+        <p lwc:else class="slds-text-color_weak">Nobody is being traced right now.</p>
+
+        <div class="controls-row slds-m-top_small">
+          <lightning-combobox label="Trace" options={targetTypeOptions} value={targetType} onchange={handleTargetType} class="control-narrow"></lightning-combobox>
+          <c-inspector-native-search-select
+            label={targetLabel}
+            options={targetOptions}
+            value={targetId}
+            data-name="targetId"
+            onchange={handleLoggingField}
+            disabled={isLoadingTargets}
+            class="control-wide"
+          ></c-inspector-native-search-select>
+          <c-inspector-native-search-select label="Debug level" options={debugLevelOptions} value={debugLevelKey} data-name="debugLevelKey" onchange={handleLoggingField} class="control-wide"></c-inspector-native-search-select>
+          <lightning-combobox label="For" options={durationOptions} value={minutes} data-name="minutes" onchange={handleLoggingField} class="control-narrow"></lightning-combobox>
+          <div class="control-buttons">
+            <lightning-button variant="brand" label="Start logging" icon-name="utility:play" onclick={handleStart} disabled={isStartDisabled}></lightning-button>
+            <lightning-button label="Log my activity" onclick={handleLogMe} disabled={isWorking} title="Trace yourself with the chosen debug level and duration"></lightning-button>
+          </div>
+        </div>
+        <p lwc:if={selectedLevelText} class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">Levels: {selectedLevelText}</p>
+        <p lwc:if={isClassTarget} class="slds-text-body_small slds-m-top_xx-small">
+          A class or trigger trace flag doesn't save logs by itself: it changes the log levels while that code runs, in the logs of a user who is being traced.
+        </p>
+      </section>
+
+      <section class="slds-m-top_large">
+        <h2 class="slds-text-heading_small slds-m-bottom_x-small">Logs</h2>
+        <div class="controls-row sin-sticky-toolbar">
+          <c-inspector-native-search-select label="User" options={userOptions} value={userFilter} data-name="userFilter" onchange={handleFilter} class="control-wide"></c-inspector-native-search-select>
+          <lightning-input type="search" label="Search" placeholder="Class, trigger, operation, error..." value={search} data-name="search" onchange={handleFilter} class="control-wide"></lightning-input>
+          <lightning-input type="checkbox" label="Only errors" checked={errorsOnly} data-name="errorsOnly" onchange={handleFilter} class="control-checkbox"></lightning-input>
+          <lightning-input type="toggle" label="Auto refresh" checked={autoRefresh} data-name="autoRefresh" onchange={handleFilter} message-toggle-active="" message-toggle-inactive="" class="control-checkbox"></lightning-input>
+          <div class="control-buttons">
+            <lightning-button label="Refresh" icon-name="utility:refresh" onclick={loadLogs} disabled={isLoadingLogs}></lightning-button>
+            <lightning-button label={deleteSelectedLabel} icon-name="utility:delete" onclick={handleDeleteSelected} disabled={hasNoSelection}></lightning-button>
+            <lightning-button label={deleteAllLabel} variant="destructive-text" onclick={handleDeleteAll} disabled={isDeleteAllDisabled}></lightning-button>
+          </div>
+        </div>
+
+        <div lwc:if={logsError} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_small" role="alert">
+          <span>{logsError}</span>
+        </div>
+
+        <p class="slds-text-body_small slds-m-top_small">
+          {countText}
+          <span lwc:if={storageText} class={storageClass}> · {storageText}</span>
+        </p>
+        <c-inspector-native-scroll-area class="table-wrapper" max-height="70vh" label="Debug logs">
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout sin-table sin-sticky-header">
+            <thead>
+              <tr class="slds-line-height_reset">
+                <th scope="col" class="col-select">
+                  <lightning-input type="checkbox" label="Select all shown logs" variant="label-hidden" checked={isAllVisibleSelected} onchange={handleSelectAll}></lightning-input>
+                </th>
+                <th scope="col" class="col-date">Time / User</th>
+                <th scope="col" class="col-wide">What ran</th>
+                <th scope="col">Operation</th>
+                <th scope="col" class="col-status">Status</th>
+                <th scope="col" class="col-size">Size / Duration</th>
+                <th scope="col" class="col-actions"><span class="slds-assistive-text">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <template for:each={visibleRows} for:item="row">
+                <tr key={row.id}>
+                  <td>
+                    <lightning-input type="checkbox" label={row.selectLabel} variant="label-hidden" checked={row.isSelected} data-id={row.id} onchange={handleSelect}></lightning-input>
+                  </td>
+                  <td>
+                    <lightning-formatted-date-time value={row.startTime} month="short" day="2-digit" hour="2-digit" minute="2-digit" second="2-digit"></lightning-formatted-date-time>
+                    <div class="slds-truncate sin-sub" title={row.userName}>{row.userName}</div>
+                  </td>
+                  <td>
+                    <div class="what-ran" title={row.whatRanTitle}>
+                      {row.whatRan}
+                      <span lwc:if={row.whatRanMore} class="slds-text-color_weak"> {row.whatRanMore}</span>
+                    </div>
+                    <div lwc:if={row.counts} class="sin-sub">{row.counts}</div>
+                    <div lwc:elseif={row.note} class="sin-sub slds-text-color_weak">{row.note}</div>
+                    <div lwc:elseif={row.isReading} class="sin-sub slds-text-color_weak">Reading...</div>
+                  </td>
+                  <td class="slds-truncate" title={row.operationText}>{row.operationText}</td>
+                  <td>
+                    <span class={row.statusClass} title={row.statusText}>{row.statusText}</span>
+                    <div lwc:if={row.errorText} class="error-text" title={row.errorText}>{row.errorText}</div>
+                  </td>
+                  <td>
+                    {row.sizeText}
+                    <div class="sin-sub">{row.durationText}</div>
+                  </td>
+                  <td class="row-actions">
+                    <lightning-button-icon icon-name="utility:preview" alternative-text={row.openTitle} title={row.openTitle} data-id={row.id} onclick={handleOpen} disabled={row.cannotOpen}></lightning-button-icon>
+                    <a href={row.downloadUrl} target="_blank" rel="noopener" class="slds-button slds-button_icon slds-button_icon-border-filled" title="Download">
+                      <lightning-icon icon-name="utility:download" size="x-small" alternative-text="Download"></lightning-icon>
+                    </a>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <p lwc:if={hasNoRows} class="slds-text-color_weak slds-p-around_small">No debug logs. Turn logging on above, then use Salesforce to create some.</p>
+        </c-inspector-native-scroll-area>
+      </section>
+    </template>
+
+    <lightning-spinner lwc:if={isBusy} alternative-text="Working" size="medium"></lightning-spinner>
+  </div>
+</template>

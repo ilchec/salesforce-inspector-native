@@ -1,0 +1,118 @@
+@import 'c/inspectorNativeTableStyles';
+
+.page-container {
+  max-width: 100%;
+  position: relative;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.control-narrow {
+  width: 9rem;
+}
+
+.control-wide {
+  width: 16rem;
+}
+
+.control-checkbox {
+  padding-bottom: 0.5rem;
+}
+
+.control-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.flags-table {
+  max-width: 60rem;
+}
+
+.col-flag-actions {
+  width: 13rem;
+}
+
+.flag-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.table-wrapper {
+  margin-top: 0.5rem;
+}
+
+.col-select {
+  width: 2.75rem;
+}
+
+.col-date {
+  width: 10rem;
+}
+
+.col-wide {
+  width: 32%;
+}
+
+.col-status {
+  width: 14rem;
+}
+
+.col-size {
+  width: 7rem;
+}
+
+.col-actions {
+  width: 5.5rem;
+}
+
+.row-actions {
+  white-space: nowrap;
+}
+
+.row-actions a {
+  margin-left: 0.25rem;
+}
+
+.what-ran {
+  white-space: normal;
+  word-break: break-word;
+  font-weight: 600;
+}
+
+.error-text {
+  margin-top: 0.125rem;
+  color: #ba0517;
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.status-badge_ok {
+  background: #cdefc4;
+  color: #194e31;
+}
+
+.status-badge_error {
+  background: #fddde3;
+  color: #8e030f;
+}

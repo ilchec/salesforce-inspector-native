@@ -40,7 +40,8 @@ const TABS = [
   { name: 'userComparison', label: 'User Comparison', developerName: 'User_Comparison', category: CATEGORY_USERS_SECURITY },
   { name: 'permissionRisk', label: 'Permission Risk', developerName: 'Permission_Risk', category: CATEGORY_USERS_SECURITY },
   { name: 'auditLogs', label: 'Audit Logs', developerName: 'Audit_Logs', category: CATEGORY_USERS_SECURITY },
-  { name: 'limitsLicenses', label: 'Limits and Licenses', developerName: 'Limits_And_Licenses', category: CATEGORY_ORG_INFO }
+  { name: 'limitsLicenses', label: 'Limits and Licenses', developerName: 'Limits_And_Licenses', category: CATEGORY_ORG_INFO },
+  { name: 'debugLogs', label: 'Debug Logs', developerName: 'Debug_Logs', category: CATEGORY_ORG_INFO }
 ];
 
 const TAB_CONFIG_QUERY = gql`
@@ -277,6 +278,10 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
 
   get isPermissionRiskActive() {
     return this.selectedTab === 'permissionRisk';
+  }
+
+  get isDebugLogsActive() {
+    return this.selectedTab === 'debugLogs';
   }
 
   get isAuditLogsActive() {

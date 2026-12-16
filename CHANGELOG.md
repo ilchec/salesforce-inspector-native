@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **New: Debug Logs** (Org Info). Turn on debug logging for a user, or set log levels for an Apex
+  class or trigger, with two ready-made debug levels (Detailed and Light) and a duration up to 24
+  hours; extend or turn off running trace flags. The log list shows what each log actually ran
+  (classes, triggers, flows, anonymous Apex), its first error and its debug/SOQL/DML counts, and
+  how much of the org's 1,000 MB log storage is used; filter by user, text or errors, with auto
+  refresh. Open a log for an overview (errors, limit use), a tree of what ran with times, debug
+  output, queries with repeated ones first, DML, and the full log with search and "Show in log".
+  Download or delete logs. Needs View All Data. Changes are recorded in Audit Logs.
 - **Less sideways scrolling, and no more accidental "back" from a trackpad swipe.**
   - While the app is open, a sideways swipe never turns into browser back/forward. Wide tables
     scroll inside their own area, with a shadow on the edge that has more columns.

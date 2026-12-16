@@ -203,6 +203,25 @@ package does. For installing and using the app, start with the [README](../READM
     sorted by usage percentage descending.
   - **Licenses** - User License and Permission Set License usage, as bars with a "used / total"
     count alongside each one.
+- **Debug Logs tab** - two parts. **Logging** lists unexpired trace flags (who, type, debug level,
+  time left, with +1 hour and Turn off) and starts one for a user, Apex class or Apex trigger with a
+  debug level and a duration (up to 24 hours). An existing trace flag for the same user, class or
+  trigger is updated rather than duplicated. Two preset debug levels (`SIN_Detailed`, `SIN_Light`)
+  are offered first and created through the Tooling API the first time they're picked. **Logs**
+  lists the latest 1,000 `ApexLog` rows with the org's debug log storage use (against Salesforce's
+  1,000 MB cap, above which no trace flag can be added). In the background the tab reads the newest
+  300 logs (up to 2 MB each, ten per call) and `InspectorNativeDebugLogs.getLogSummaries` returns
+  what each one ran (its `CODE_UNIT_STARTED` names: classes, triggers, flows, anonymous Apex), its
+  first error and its debug/SOQL/DML counts, so the list can show and search them. A log of up to
+  3 MB opens in `inspectorNativeDebugLogViewer`, which parses it in the browser
+  (`inspectorNativeDebugLogUtils.parseLog`): overview with errors and limit use, the code unit tree
+  with times and counts, debug output, queries grouped by text (repeated first) and DML, and the
+  full log with search and event filters. Downloads use Salesforce's own
+  `/servlet/servlet.FileDownload?file=<log Id>` link, so any size works. Selected logs, or all
+  (optionally one user's), are deleted through the REST API's composite delete, 200 per call.
+  All calls go through `InspectorNativeRestClient` with the user's own session, so Salesforce
+  applies its own permission check (View All Data). Trace flag changes and deletions are logged
+  to Audit Logs.
 - **Schema Explorer tab** - pick an object, browse every field it has in one searchable table:
   label, API name, type, required/unique/external ID/createable/updateable, and what a reference
   field points to. Entirely `getObjectInfo`-driven. Each row's pencil icon opens that field's Setup
@@ -512,6 +531,9 @@ to hide.
 | `inspectorNativeDependencyAnalysisUtils` | Pure functions: the metadata types offered, Setup links per component type, name search, building the result sections (field vs object-only references), filtering and CSV. |
 | `inspectorNativeAuditLogs` | Audit Logs tab content: the Inspector Changes and Setup Audit Trail lists with filters, expandable details and CSV export, calling `InspectorNativeAuditLog` (Apex). |
 | `inspectorNativeAuditLogUtils` | `logChange` (used by every tool that writes) and pure helpers: building log entries, parsing details, filtering and CSV. |
+| `inspectorNativeDebugLogs` | Debug Logs tab content: trace flags (start, extend, turn off), the log list with background summaries, filters, auto refresh, download and delete, calling `InspectorNativeDebugLogs` and `InspectorNativeTraceFlags` (Apex). |
+| `inspectorNativeDebugLogViewer` | One debug log: overview, what ran, debug output, queries and DML, and the full log with search, event filters and "Show in log". |
+| `inspectorNativeDebugLogUtils` | Pure functions: parsing a debug log into entries and sections (`parseLog`), grouping repeated queries, filtering logs and log lines, and formatting sizes, durations and time left. |
 | `inspectorNativeTranslationSearch` | Translation Finder tab content: a single search box + grouped results, via `inspectorNativeTranslationSearchUtils`, calling `InspectorNativeTranslationSearch` (Apex) for the Custom Label Tooling API callout and the describe-based Object/Field/Picklist Value scan. |
 | `inspectorNativeTranslationSearchUtils` | Pure functions: grouping search results by item type and building each result's View in Setup link. |
 | `InspectorNativeRecordAccess` (Apex) | Read-only `UserRecordAccess` lookup for a given user + record Id. |
@@ -532,6 +554,10 @@ to hide.
 | `InspectorNativeObjectPermissionGrant` (Apex) | One permission set's desired object-level access on the FLS Matrix's object - the other parameter type for `saveFieldPermissions`. |
 | `InspectorNativePicklistManager` (Apex) | Reads a custom picklist field through the Metadata API and saves its edited value list (`getPicklistValues`, `savePicklistValues`) - for the Picklist Manager tab. |
 | `InspectorNativeDependencyAnalysis` (Apex) | Lists components of a metadata type (`listComponents`) and an object's fields (`listObjectFields`), and queries the Tooling API's `MetadataComponentDependency` in either direction (`analyze`) - for the Impact Analysis tab. Read-only. |
+| `InspectorNativeDebugLogs` (Apex) | Lists debug logs with storage use (`getLogs`), summarizes what logs ran (`getLogSummaries`), returns a log's text (`getLogBody`) and deletes logs (`deleteLogs`, `deleteAllLogs`) - for the Debug Logs tab. |
+| `InspectorNativeTraceFlags` (Apex) | Trace flags and debug levels through the Tooling API: `getLoggingState`, `getTraceTargets`, `startLogging`, `extendLogging`, `stopLogging`; creates the two preset debug levels on first use. |
+| `InspectorNativeRestClient` (Apex) | REST and Tooling API client on the org's own domain with the user's session: queries (with paging), create, PATCH, DELETE, and readable errors. Used by the Debug Logs classes. |
+| `InspectorNativeRestMock` (Apex, test only) | Rule-based `HttpCalloutMock` for `InspectorNativeRestClient` callouts. |
 | `InspectorNativeAuditLog` (Apex) | Stores change log entries (`recordChange`, system-mode insert) and reads them (`getChanges`) and the Setup Audit Trail (`getSetupAuditTrail`) in user mode - for the Audit Logs tab. |
 | Custom Object (`Salesforce_Inspector_Native_Audit_Log__c`) | One record per save made through the app. Private sharing; the base set reads own entries, the Admin set reads all. |
 | Custom Metadata Type (`Inspector_Native_Risky_Permission__mdt`) | The permissions Permission Risk reports and their risk level. |

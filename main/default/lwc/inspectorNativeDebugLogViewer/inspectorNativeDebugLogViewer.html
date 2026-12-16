@@ -1,0 +1,240 @@
+<template>
+  <div class="viewer">
+    <div class="viewer-header">
+      <lightning-button label="Back to logs" icon-name="utility:back" onclick={handleClose}></lightning-button>
+      <div class="viewer-title">
+        <h2 class="slds-text-heading_small">
+          Debug log
+          <span lwc:if={startTime}>
+            ·
+            <lightning-formatted-date-time value={startTime} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit" second="2-digit"></lightning-formatted-date-time>
+          </span>
+        </h2>
+      </div>
+      <lightning-button label="Download" icon-name="utility:download" onclick={handleDownload}></lightning-button>
+    </div>
+
+    <lightning-tabset active-tab-value={activeTab} variant="scoped">
+      <lightning-tab label="Overview" value="overview" onactive={handleTabActive}>
+        <dl class="facts">
+          <template for:each={facts} for:item="fact">
+            <div key={fact.label} class="fact">
+              <dt class="slds-text-color_weak">{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          </template>
+        </dl>
+        <div class="counts">
+          <template for:each={counts} for:item="count">
+            <div key={count.key} class="count"><span class="count-value">{count.value}</span> {count.label}</div>
+          </template>
+        </div>
+        <p lwc:if={levels.length} class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">
+          Log levels:
+          <template for:each={levels} for:item="level">
+            <span key={level.key} class="level-pill">{level.text}</span>
+          </template>
+        </p>
+        <div lwc:if={isTruncated} class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_warning slds-m-top_small" role="alert">
+          <span>Salesforce cut this log short because it reached the maximum log size. Lower the log levels to capture the whole request.</span>
+        </div>
+
+        <h3 class="section-title">Errors</h3>
+        <template lwc:if={hasErrors}>
+          <ul class="error-list">
+            <template for:each={errors} for:item="error">
+              <li key={error.key} class="error-item">
+                <div class="error-meta">
+                  <span class="event-name">{error.event}</span>
+                  <span lwc:if={error.codeUnit}> in {error.codeUnit}</span>
+                  <span lwc:if={error.lineText}> · {error.lineText}</span>
+                  <lightning-button variant="base" label="Show in log" data-line={error.lineNumber} onclick={handleShowInLog} class="slds-m-left_small"></lightning-button>
+                </div>
+                <pre class="error-message">{error.message}</pre>
+              </li>
+            </template>
+          </ul>
+        </template>
+        <p lwc:else class="slds-text-color_weak">No errors in this log.</p>
+
+        <template lwc:if={hasLimits}>
+          <template for:each={limits} for:item="block">
+            <div key={block.namespace}>
+              <h3 class="section-title">{block.title}</h3>
+              <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table limits-table">
+                <tbody>
+                  <template for:each={block.rows} for:item="row">
+                    <tr key={row.key}>
+                      <td class="limit-name">{row.name}</td>
+                      <td class="limit-meter"><div class="limit-track"><div class={row.barClass} style={row.barStyle}></div></div></td>
+                      <td class="limit-used">{row.usedText}</td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </template>
+      </lightning-tab>
+
+      <lightning-tab label="What ran" value="units" onactive={handleTabActive}>
+        <template lwc:if={hasCodeUnits}>
+          <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">
+            Each class, trigger, flow or anonymous block that ran, nested under what started it. Counts are for that code unit only, not the ones inside it.
+          </p>
+          <c-inspector-native-scroll-area max-height="65vh" label="Code units">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table sin-sticky-header">
+              <thead>
+                <tr class="slds-line-height_reset">
+                  <th scope="col">Code unit</th>
+                  <th scope="col" class="col-num">Time</th>
+                  <th scope="col" class="col-num">SOQL</th>
+                  <th scope="col" class="col-num">DML</th>
+                  <th scope="col" class="col-num">Debug</th>
+                  <th scope="col" class="col-num">Errors</th>
+                  <th scope="col" class="col-action"><span class="slds-assistive-text">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template for:each={codeUnits} for:item="unit">
+                  <tr key={unit.key} class={unit.rowClass}>
+                    <td class="wrap-cell"><div style={unit.nameStyle}>{unit.name}</div></td>
+                    <td class="col-num">{unit.timeText}</td>
+                    <td class="col-num">{unit.soql}</td>
+                    <td class="col-num">{unit.dml}</td>
+                    <td class="col-num">{unit.debug}</td>
+                    <td class="col-num">{unit.errors}</td>
+                    <td><lightning-button variant="base" label="Show in log" data-line={unit.lineNumber} onclick={handleShowInLog}></lightning-button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </c-inspector-native-scroll-area>
+        </template>
+        <p lwc:else class="slds-text-color_weak">No code units in this log. The Apex Code log level may be too low to record them.</p>
+      </lightning-tab>
+
+      <lightning-tab label={debugTabLabel} value="debug" onactive={handleTabActive}>
+        <template lwc:if={hasDebugs}>
+          <c-inspector-native-scroll-area max-height="65vh" label="Debug output">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table sin-sticky-header">
+              <thead>
+                <tr class="slds-line-height_reset">
+                  <th scope="col" class="col-time">Time</th>
+                  <th scope="col" class="col-num">Line</th>
+                  <th scope="col" class="col-level">Level</th>
+                  <th scope="col">Message</th>
+                  <th scope="col">Code unit</th>
+                  <th scope="col" class="col-action"><span class="slds-assistive-text">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template for:each={debugs} for:item="debug">
+                  <tr key={debug.key}>
+                    <td>{debug.time}</td>
+                    <td class="col-num">{debug.line}</td>
+                    <td>{debug.level}</td>
+                    <td class="message-cell"><pre class="message">{debug.message}</pre></td>
+                    <td class="wrap-cell">{debug.codeUnit}</td>
+                    <td><lightning-button variant="base" label="Show in log" data-line={debug.lineNumber} onclick={handleShowInLog}></lightning-button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </c-inspector-native-scroll-area>
+        </template>
+        <p lwc:else class="slds-text-color_weak">No System.debug output in this log.</p>
+      </lightning-tab>
+
+      <lightning-tab label={queryTabLabel} value="queries" onactive={handleTabActive}>
+        <h3 class="section-title section-title_first">Queries</h3>
+        <template lwc:if={hasQueries}>
+          <p lwc:if={hasRepeatedQueries} class="slds-text-body_small slds-m-bottom_x-small">
+            Queries run more than once are listed first. A query that runs many times is often inside a loop.
+          </p>
+          <c-inspector-native-scroll-area max-height="45vh" label="Queries">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table sin-sticky-header">
+              <thead>
+                <tr class="slds-line-height_reset">
+                  <th scope="col" class="col-num">Runs</th>
+                  <th scope="col" class="col-num">Rows</th>
+                  <th scope="col" class="col-num">Time</th>
+                  <th scope="col">Query</th>
+                  <th scope="col" class="col-action"><span class="slds-assistive-text">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template for:each={queryGroups} for:item="group">
+                  <tr key={group.key}>
+                    <td class="col-num"><span class={group.countClass}>{group.count}</span></td>
+                    <td class="col-num">{group.rows}</td>
+                    <td class="col-num">{group.msText}</td>
+                    <td class="message-cell"><code class="query">{group.query}</code></td>
+                    <td><lightning-button variant="base" label="Show in log" data-line={group.firstLineNumber} onclick={handleShowInLog}></lightning-button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </c-inspector-native-scroll-area>
+        </template>
+        <p lwc:else class="slds-text-color_weak">No queries in this log.</p>
+
+        <h3 class="section-title">DML</h3>
+        <template lwc:if={hasDmls}>
+          <c-inspector-native-scroll-area max-height="45vh" label="DML statements">
+            <table class="slds-table slds-table_cell-buffer slds-table_bordered sin-table sin-sticky-header">
+              <thead>
+                <tr class="slds-line-height_reset">
+                  <th scope="col">Operation</th>
+                  <th scope="col">Object</th>
+                  <th scope="col" class="col-num">Rows</th>
+                  <th scope="col" class="col-num">Time</th>
+                  <th scope="col" class="col-num">Line</th>
+                  <th scope="col">Code unit</th>
+                  <th scope="col" class="col-action"><span class="slds-assistive-text">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template for:each={dmls} for:item="dml">
+                  <tr key={dml.key}>
+                    <td>{dml.operation}</td>
+                    <td>{dml.objectType}</td>
+                    <td class="col-num">{dml.rows}</td>
+                    <td class="col-num">{dml.msText}</td>
+                    <td class="col-num">{dml.line}</td>
+                    <td class="wrap-cell">{dml.codeUnit}</td>
+                    <td><lightning-button variant="base" label="Show in log" data-line={dml.lineNumber} onclick={handleShowInLog}></lightning-button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </c-inspector-native-scroll-area>
+        </template>
+        <p lwc:else class="slds-text-color_weak">No DML in this log.</p>
+      </lightning-tab>
+
+      <lightning-tab label="Full log" value="log" onactive={handleTabActive}>
+        <div class="controls-row">
+          <lightning-input type="search" label="Search" placeholder="Text in the log..." value={search} data-name="search" onchange={handleLogFilter} class="control-wide"></lightning-input>
+          <lightning-combobox label="Show" options={categoryOptions} value={category} data-name="category" onchange={handleLogFilter} class="control"></lightning-combobox>
+          <c-inspector-native-search-select label="Event" options={eventOptions} value={eventFilter} data-name="eventFilter" onchange={handleLogFilter} class="control-wide"></c-inspector-native-search-select>
+          <lightning-button label="Clear filters" onclick={handleClearFilters}></lightning-button>
+        </div>
+        <p class="slds-text-body_small slds-m-vertical_x-small">{entryCountText}</p>
+        <lightning-button lwc:if={hasEarlier} variant="base" label="Show earlier lines" onclick={handleShowEarlier}></lightning-button>
+        <div class="log-lines" role="log" aria-label="Debug log lines">
+          <template for:each={visibleEntries} for:item="entry">
+            <div key={entry.key} class={entry.rowClass} data-focused={entry.isFocused}>
+              <span class="log-number">{entry.lineNumber}</span>
+              <span class="log-time">{entry.time}</span>
+              <span class="log-event">{entry.event}</span>
+              <span class="log-detail">{entry.detail}</span>
+            </div>
+          </template>
+        </div>
+        <lightning-button lwc:if={hasLater} variant="base" label="Show more lines" onclick={handleShowLater}></lightning-button>
+      </lightning-tab>
+    </lightning-tabset>
+    <a data-id="download-link" class="slds-hide">download</a>
+  </div>
+</template>

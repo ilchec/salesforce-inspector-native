@@ -6,8 +6,8 @@
 ![Salesforce API 67.0](https://img.shields.io/badge/Salesforce%20API-67.0-00A1E0)
 ![No browser extension](https://img.shields.io/badge/install-metadata%20only-0176D3)
 
-Seventeen admin and developer tools in one Lightning app: query and bulk-edit data, export and mask
-it, explore and change schema, manage permissions, and inspect users and org limits. It installs as
+Eighteen admin and developer tools in one Lightning app: query and bulk-edit data, export and mask
+it, explore and change schema, manage permissions, inspect users and org limits, and read debug logs. It installs as
 plain Salesforce metadata, so there's no browser extension, Data Loader or local install.
 
 **[Watch the demo and read the usage guide →](https://ilchec.github.io/salesforce-inspector-native/)**
@@ -67,6 +67,7 @@ security (see [What writes to your org](#what-writes-to-your-org)).
 | | Audit Logs | Every change made through this app's tools (who, when, what, and the result of each record or field), plus Salesforce's Setup Audit Trail, with filters and CSV export. |
 | | Permission Risk | Who holds dangerous system permissions (Modify All Data, Author Apex, Manage Users, View All Data... — configurable in custom metadata), through which profile, permission set or group, and for how long, with a red/amber/green rating and adjustable thresholds. |
 | **Org Info** | Limits and Licenses | Org limits as gauges and license usage as bars, highest usage first. |
+| | Debug Logs | Turn on debug logging for a user, or set log levels for an Apex class or trigger, with ready-made debug levels. Every log shows the classes, triggers and flows it ran and its first error. Open a log as an overview (errors, limit use), a tree of what ran, debug output, queries (repeated ones first) and DML, plus the full log with search. Download or delete logs. |
 
 The [project site](https://ilchec.github.io/salesforce-inspector-native/) has a walkthrough video and
 step-by-step instructions for every tool.
@@ -85,6 +86,7 @@ A few tools also need system permissions:
 | FLS Matrix (saving), Field Creator (field permissions) | **Manage Profiles and Permission Sets** |
 | Permissions and Groups | **Assign Permission Sets** for permission sets and groups. For public groups, the right to manage groups (normally **Manage Users**) |
 | Impact Analysis, Permission Risk, Audit Logs (Setup Audit Trail) | **View Setup and Configuration** |
+| Debug Logs | **View All Data**, which Salesforce requires for debug logs. The Admin permission set doesn't include it. |
 | Data Export & Query, Data Masking | None, but Data Export & Query allows general-purpose SOQL. Grant it as carefully as you would Data Loader or Workbench. |
 | All other tools | None |
 
@@ -129,15 +131,15 @@ or the Metadata API call your org's own domain.
 
 | Changes data | Changes schema or security | Read-only |
 |---|---|---|
-| Create Records, Data Export & Query (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups | Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Permission Risk, Audit Logs, Limits and Licenses |
+| Create Records, Data Export & Query (edit, delete), Data Masking | Field Creator, Picklist Manager, FLS Matrix, Permissions and Groups, Debug Logs (trace flags, debug levels, deleting logs) | Schema Explorer, Relationship Map, Impact Analysis, Translation Finder, Org Chart, Record Access Inspector, User Comparison, Permission Risk, Audit Logs, Limits and Licenses |
 
 Each tool that writes stages changes first and only writes when you click Save, Apply or Deploy.
-The one exception is **Delete Selected** in Data Export & Query, which deletes as soon as you confirm. To delete, click **Edit** on the results first, then tick rows.
+The exceptions are **Delete Selected** in Data Export & Query and the delete buttons in Debug Logs, which delete as soon as you confirm, and **Start logging**, **+1 hour** and **Turn off** in Debug Logs, which change the trace flag right away. To delete, click **Edit** on the results first, then tick rows.
 
 ## Showing or hiding tools
 
 Each tool has a record in the **Salesforce Inspector Native Tab** custom metadata type with an
-**Is Enabled** checkbox. All seventeen are enabled by default. To hide one: Setup → Custom Metadata
+**Is Enabled** checkbox. All eighteen are enabled by default. To hide one: Setup → Custom Metadata
 Types → Salesforce Inspector Native Tab → Manage Records → edit the record → clear Is Enabled. The
 change takes effect the next time the app loads, with no redeploy. In the app, **Tab Settings**
 links straight there.
@@ -167,6 +169,10 @@ links straight there.
   object. Users see their own entries; the Admin permission set shows everyone's. Masked values are
   never logged, only record Ids.
 - **Data Masking** handles up to 10,000 records per run.
+- **Debug Logs** lists the latest 1,000 logs. It opens logs of up to 3 MB in the app; larger ones
+  (up to Salesforce's 20 MB) download instead. It works out what each of the newest 300 logs ran
+  by reading the log, for logs up to 2 MB. The first time you pick one of its two debug levels
+  ("Inspector Native: Detailed" and "Inspector Native: Light"), it creates that debug level in the org.
 
 ## Development
 

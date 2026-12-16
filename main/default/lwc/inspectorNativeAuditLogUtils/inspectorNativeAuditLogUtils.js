@@ -17,7 +17,8 @@ export const TOOLS = [
   'Field Creator',
   'Picklist Manager',
   'Permissions and Groups',
-  'FLS Matrix'
+  'FLS Matrix',
+  'Debug Logs'
 ];
 
 /**

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Salesforce Inspector Native</title>
-<meta name="description" content="Seventeen admin and developer tools in one Lightning app, installed as plain Salesforce metadata. No browser extension, no Data Loader, no local install.">
+<meta name="description" content="Eighteen admin and developer tools in one Lightning app, installed as plain Salesforce metadata. No browser extension, no Data Loader, no local install.">
 <meta property="og:title" content="Salesforce Inspector Native">
-<meta property="og:description" content="Seventeen admin and developer tools in one Lightning app, installed as plain Salesforce metadata.">
+<meta property="og:description" content="Eighteen admin and developer tools in one Lightning app, installed as plain Salesforce metadata.">
 <meta property="og:image" content="https://ilchec.github.io/salesforce-inspector-native/media/poster.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230176d3'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -140,7 +140,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 <div class="hero" id="top">
   <div class="wrap">
     <h1>Salesforce Inspector Native</h1>
-    <p class="lead">Seventeen admin and developer tools in one Lightning app. You install it as plain Salesforce metadata, so there's no browser extension, Data Loader or local install to get approved.</p>
+    <p class="lead">Eighteen admin and developer tools in one Lightning app. You install it as plain Salesforce metadata, so there's no browser extension, Data Loader or local install to get approved.</p>
     <div class="chips">
       <span class="chip">Open source · MIT</span>
       <span class="chip">Runs inside your org</span>
@@ -174,7 +174,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <div class="grid3">
       <div class="card"><h3>Nothing to install locally</h3><p>It deploys like any other metadata. You open it from the App Launcher, and all calls go to your org's own domain.</p></div>
       <div class="card"><h3>Respects your access</h3><p>Every tool runs as you, with your object, field and sharing access. The permission set only opens the app. It grants no data access.</p></div>
-      <div class="card"><h3>Review before it writes</h3><p>Tools that change things stage the change first. Nothing is written until you click Save, Apply or Deploy.</p></div>
+      <div class="card"><h3>Review before it writes</h3><p>Tools that change things stage the change first or ask you to confirm. Nothing is written until you click Save, Apply or Deploy, or confirm.</p></div>
     </div>
   </section>
 
@@ -233,7 +233,7 @@ sf project deploy start --target-org myorg</code></pre>
         <button class="watch" data-setup-chapter="admin">▶ Watch</button>
         <p>Only needed for people who should change schema or access. Assign the bundled <em>Salesforce Inspector Native Admin</em> permission set as well:</p>
         <pre><code>sf org assign permset --name Salesforce_Inspector_Native_Admin --target-org myorg</code></pre>
-        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration, with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing.</p>
+        <p>It adds Customize Application, Modify Metadata, Manage Profiles and Permission Sets, Assign Permission Sets and View Setup and Configuration, with no object or record access. Everyone else can use the read-only tools without it; an admin tool tells them which permission is missing. Debug Logs also needs View All Data, which this permission set deliberately doesn't include: grant it separately to the people who debug.</p>
         <p>In orgs with Translation Workbench or Territory Management on, it also needs Manage Translation or Manage Territories; see <a href="#feature-permissions">Deploy the metadata</a>.</p>
       </li>
       <li>
@@ -445,7 +445,7 @@ sf project deploy start --target-org myorg</code></pre>
       </article>
     </div>
 
-    <div class="group-title"><h3>Org Info</h3><span>Capacity at a glance</span></div>
+    <div class="group-title"><h3>Org Info</h3><span>Capacity and debug logs</span></div>
     <div class="tools">
       <article class="tool" id="limits-licenses">
         <header><h4>Limits and Licenses</h4><span class="tag ro">Read-only</span></header>
@@ -456,6 +456,17 @@ sf project deploy start --target-org myorg</code></pre>
           <li><strong>Licenses</strong> shows user and permission set license usage as used / total.</li>
           <li>Click <strong>Refresh</strong> to reload.</li>
         </ol>
+      </article>
+      <article class="tool" id="debug-logs">
+        <header><h4>Debug Logs</h4><span class="tag rw">Writes</span></header>
+        <p class="what">Capture a debug log and see what ran, without reading raw log lines.</p>
+        <ol>
+          <li>Under <strong>Logging</strong>, pick a user (you by default), a debug level and how long, then click <strong>Start logging</strong>. <strong>Log my activity</strong> does the same for you in one click. <em>Inspector Native: Detailed</em> logs everything; <em>Inspector Native: Light</em> keeps logs small (debug statements, queries, DML, errors and limits).</li>
+          <li>Reproduce the problem, then click <strong>Refresh</strong> (or turn on <strong>Auto refresh</strong>). Each log shows the classes, triggers and flows it ran, how many debug statements, queries and DML it has, and its first error. Filter by user, text or <strong>Only errors</strong>.</li>
+          <li>Click the eye icon to open a log: <strong>Overview</strong> (errors and limit use), <strong>What ran</strong> (a tree with times and counts), <strong>Debug output</strong>, <strong>Queries and DML</strong> (repeated queries first, which often means a query in a loop) and <strong>Full log</strong> with search and event filters. <strong>Show in log</strong> jumps to the line.</li>
+          <li>Download a log with the download icon, or select logs and delete them. <strong>+1 hour</strong> and <strong>Turn off</strong> change who is being traced.</li>
+        </ol>
+        <p class="note">Needs View All Data, which Salesforce requires for debug logs. Choosing <em>Apex class</em> or <em>Apex trigger</em> doesn't save logs by itself: it changes the log levels while that code runs, in the logs of a user who is being traced. Logs over 3 MB download instead of opening. Turning logging on or off and deleting logs are recorded in Audit Logs.</p>
       </article>
       <article class="tool" id="tab-settings">
         <header><h4>Tab Settings</h4><span class="tag ro">Admin</span></header>
