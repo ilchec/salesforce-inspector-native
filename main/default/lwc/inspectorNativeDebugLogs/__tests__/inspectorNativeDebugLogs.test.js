@@ -81,6 +81,20 @@ describe('c-inspector-native-debug-logs', () => {
     expect(element.shadowRoot.textContent).toContain('2 logs in the org use 8.6 MB of 1000.0 MB (1%)');
   });
 
+  it("hides this app's own logs until asked, without reading them", async () => {
+    getLogs.mockResolvedValue({ ...PAGE, rows: [...PAGE.rows, { ...PAGE.rows[0], id: '07L3', operation: '/apex/inspectornativesessionid' }] });
+    const element = await render();
+    expect(element.shadowRoot.textContent).toContain('2 logs · 1 from this app hidden');
+    expect(getLogSummaries).toHaveBeenCalledWith({ logIds: ['07L1'] });
+    const checkbox = element.shadowRoot.querySelector('[data-name="hideOwn"]');
+    checkbox.type = 'checkbox';
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new CustomEvent('change', { detail: {} }));
+    await flush();
+    expect(element.shadowRoot.textContent).toContain('3 logs');
+    expect(rowsText(element).some((text) => text.includes('/apex/inspectornativesessionid'))).toBe(true);
+  });
+
   it('shows who is being traced and the time left', async () => {
     const element = await render();
     const flagRow = rowsText(element).find((text) => text.includes('Inspector Native: Detailed'));

@@ -310,14 +310,15 @@ export function filterEntries(entries, { search, event, category } = {}) {
 /**
  * Logs matching the list's filters.
  * @param {Array} rows Log rows, with summary (from getLogSummaries) when read.
- * @param {{ search?: string, userId?: string, errorsOnly?: boolean }} filters
+ * @param {{ search?: string, userId?: string, errorsOnly?: boolean, hideOwn?: boolean }} filters
  * @returns {Array} The matching rows.
  */
-export function filterLogs(rows, { search, userId, errorsOnly } = {}) {
+export function filterLogs(rows, { search, userId, errorsOnly, hideOwn } = {}) {
   const term = (search ?? '').trim().toLowerCase();
   return rows.filter((row) => {
     if (userId && row.userId !== userId) return false;
     if (errorsOnly && !hasError(row)) return false;
+    if (hideOwn && isOwnLog(row)) return false;
     if (!term) return true;
     const haystack = [row.userName, row.operation, row.request, row.application, row.status, row.location, ...(row.summary?.codeUnits ?? []), row.summary?.errorText]
       .filter(Boolean)
@@ -327,12 +328,38 @@ export function filterLogs(rows, { search, userId, errorsOnly } = {}) {
   });
 }
 
+// Salesforce stores "Success" in the traced user's language ("Erfolg", "Operación correcta"), and a
+// failure as the error's text.
+const ERROR_STATUS = /:|exception|error|failed|null object|limit/i;
+const LONGEST_SUCCESS_STATUS = 40;
+
+/**
+ * @param {string} status An ApexLog status.
+ * @returns {boolean} The status is an error's text, not a (translated) "Success".
+ */
+export function isErrorStatus(status) {
+  return Boolean(status) && (status.length > LONGEST_SUCCESS_STATUS || ERROR_STATUS.test(status));
+}
+
 /**
  * @param {Object} row A log row.
  * @returns {boolean} The log failed, or its summary found an error.
  */
 export function hasError(row) {
-  return (row.status && row.status !== 'Success') || Boolean(row.summary?.errorText);
+  return isErrorStatus(row.status) || Boolean(row.summary?.errorText);
+}
+
+const OWN_CODE = /\bInspectorNative/i;
+
+/**
+ * Tracing yourself also logs this app's own calls, such as the page it reads its API session from.
+ * @param {Object} row A log row, with summary when read.
+ * @returns {boolean} Only this app's code ran in the log.
+ */
+export function isOwnLog(row) {
+  if (/\/apex\/InspectorNative/i.test(row.operation ?? '')) return true;
+  const codeUnits = row.summary?.codeUnits ?? [];
+  return codeUnits.length > 0 && codeUnits.every((unit) => OWN_CODE.test(unit));
 }
 
 /**

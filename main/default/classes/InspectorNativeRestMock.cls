@@ -25,7 +25,7 @@ public class InspectorNativeRestMock implements HttpCalloutMock {
      * @param body The body to answer with.
      * @return This mock, for chaining.
      */
-    public InspectorNativeRestMock on(String method, String endpointPart, Integer status, String body) {
+    public InspectorNativeRestMock answer(String method, String endpointPart, Integer status, String body) {
         rules.add(new List<Object>{ method, endpointPart, status, body });
         return this;
     }

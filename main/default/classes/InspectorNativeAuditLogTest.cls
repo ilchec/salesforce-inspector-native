@@ -17,6 +17,25 @@ private class InspectorNativeAuditLogTest {
         return JSON.serialize(entry);
     }
 
+    // Reading the change log runs in user mode, so these tests need a user who has the app's permission set.
+    private static User createAppUser() {
+        Profile plain = [
+            SELECT Id FROM Profile
+            WHERE UserLicense.Name = 'Salesforce' AND PermissionsCustomizeApplication = false
+            LIMIT 1
+        ];
+        String unique = String.valueOf(Crypto.getRandomInteger()).remove('-');
+        User user = new User(
+            ProfileId = plain.Id, LastName = 'Audit Test', Alias = 'audtest',
+            Email = 'audit.test@example.com', Username = 'audit.test.' + unique + '@example.com',
+            TimeZoneSidKey = 'GMT', LocaleSidKey = 'en_US', EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
+        );
+        insert user;
+        PermissionSet appAccess = [SELECT Id FROM PermissionSet WHERE Name = 'Salesforce_Inspector_Native' AND IsOwnedByProfile = false LIMIT 1];
+        insert new PermissionSetAssignment(AssigneeId = user.Id, PermissionSetId = appAccess.Id);
+        return user;
+    }
+
     @IsTest
     static void shouldStoreSucceededEntry_WhenEveryItemSucceeded() {
         Test.startTest();
@@ -26,7 +45,7 @@ private class InspectorNativeAuditLogTest {
         Salesforce_Inspector_Native_Audit_Log__c log = [
             SELECT Tool__c, Action__c, Target__c, Status__c, Succeeded_Count__c, Failed_Count__c, Details__c, Details_Truncated__c, OwnerId
             FROM Salesforce_Inspector_Native_Audit_Log__c
-            WHERE Id = :logId
+            WHERE Id = :logId WITH SYSTEM_MODE
         ];
         Assert.areEqual('Create Records', log.Tool__c, 'Tool should be stored');
         Assert.areEqual('Save records', log.Action__c, 'Action should be stored');
@@ -45,7 +64,7 @@ private class InspectorNativeAuditLogTest {
         Id logId = InspectorNativeAuditLog.recordChange(entryJson(2, 1));
         Test.stopTest();
 
-        Salesforce_Inspector_Native_Audit_Log__c log = [SELECT Status__c, Failed_Count__c FROM Salesforce_Inspector_Native_Audit_Log__c WHERE Id = :logId];
+        Salesforce_Inspector_Native_Audit_Log__c log = [SELECT Status__c, Failed_Count__c FROM Salesforce_Inspector_Native_Audit_Log__c WHERE Id = :logId WITH SYSTEM_MODE];
         Assert.areEqual('Partly failed', log.Status__c, 'Mixed results are Partly failed');
         Assert.areEqual(1, log.Failed_Count__c, 'One item failed');
     }
@@ -56,7 +75,7 @@ private class InspectorNativeAuditLogTest {
         Id logId = InspectorNativeAuditLog.recordChange(entryJson(0, 2));
         Test.stopTest();
 
-        Salesforce_Inspector_Native_Audit_Log__c log = [SELECT Status__c FROM Salesforce_Inspector_Native_Audit_Log__c WHERE Id = :logId];
+        Salesforce_Inspector_Native_Audit_Log__c log = [SELECT Status__c FROM Salesforce_Inspector_Native_Audit_Log__c WHERE Id = :logId WITH SYSTEM_MODE];
         Assert.areEqual('Failed', log.Status__c, 'No successes means Failed');
     }
 
@@ -113,32 +132,36 @@ private class InspectorNativeAuditLogTest {
 
     @IsTest
     static void shouldReturnOwnChanges_WhenFilteredByToolAndUser() {
-        InspectorNativeAuditLog.recordChange(entryJson(1, 0));
-        InspectorNativeAuditLog.ChangeEntry other = new InspectorNativeAuditLog.ChangeEntry();
-        other.tool = 'Field Creator';
-        other.action = 'Create fields';
-        InspectorNativeAuditLog.recordChange(JSON.serialize(other));
+        System.runAs(createAppUser()) {
+            InspectorNativeAuditLog.recordChange(entryJson(1, 0));
+            InspectorNativeAuditLog.ChangeEntry other = new InspectorNativeAuditLog.ChangeEntry();
+            other.tool = 'Field Creator';
+            other.action = 'Create fields';
+            InspectorNativeAuditLog.recordChange(JSON.serialize(other));
 
-        Test.startTest();
-        InspectorNativeAuditLog.LogPage page = InspectorNativeAuditLog.getChanges(null, null, 'Create Records', UserInfo.getUserId());
-        Test.stopTest();
+            Test.startTest();
+            InspectorNativeAuditLog.LogPage page = InspectorNativeAuditLog.getChanges(null, null, 'Create Records', UserInfo.getUserId());
+            Test.stopTest();
 
-        Assert.areEqual(1, page.rows.size(), 'Only the Create Records entry matches');
-        InspectorNativeAuditLog.ChangeRow row = (InspectorNativeAuditLog.ChangeRow) page.rows[0];
-        Assert.areEqual('Create Records', row.tool, 'Tool filter applies');
-        Assert.areEqual(1, row.succeeded, 'Counts are returned');
-        Assert.isFalse(page.isTruncated, 'Two entries are under the cap');
+            Assert.areEqual(1, page.rows.size(), 'Only the Create Records entry matches');
+            InspectorNativeAuditLog.ChangeRow row = (InspectorNativeAuditLog.ChangeRow) page.rows[0];
+            Assert.areEqual('Create Records', row.tool, 'Tool filter applies');
+            Assert.areEqual(1, row.succeeded, 'Counts are returned');
+            Assert.isFalse(page.isTruncated, 'Two entries are under the cap');
+        }
     }
 
     @IsTest
     static void shouldExcludeChanges_WhenOutsideTheDateRange() {
-        InspectorNativeAuditLog.recordChange(entryJson(1, 0));
+        System.runAs(createAppUser()) {
+            InspectorNativeAuditLog.recordChange(entryJson(1, 0));
 
-        Test.startTest();
-        InspectorNativeAuditLog.LogPage page = InspectorNativeAuditLog.getChanges(Date.today().addDays(-10), Date.today().addDays(-5), null, null);
-        Test.stopTest();
+            Test.startTest();
+            InspectorNativeAuditLog.LogPage page = InspectorNativeAuditLog.getChanges(Date.today().addDays(-10), Date.today().addDays(-5), null, null);
+            Test.stopTest();
 
-        Assert.areEqual(0, page.rows.size(), 'Today\'s entry is outside the range');
+            Assert.areEqual(0, page.rows.size(), 'Today\'s entry is outside the range');
+        }
     }
 
     @IsTest

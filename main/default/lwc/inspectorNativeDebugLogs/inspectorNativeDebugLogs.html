@@ -75,6 +75,7 @@
           <c-inspector-native-search-select label="User" options={userOptions} value={userFilter} data-name="userFilter" onchange={handleFilter} class="control-wide"></c-inspector-native-search-select>
           <lightning-input type="search" label="Search" placeholder="Class, trigger, operation, error..." value={search} data-name="search" onchange={handleFilter} class="control-wide"></lightning-input>
           <lightning-input type="checkbox" label="Only errors" checked={errorsOnly} data-name="errorsOnly" onchange={handleFilter} class="control-checkbox"></lightning-input>
+          <lightning-input type="checkbox" label="Hide this app's own logs" checked={hideOwn} data-name="hideOwn" onchange={handleFilter} class="control-checkbox"></lightning-input>
           <lightning-input type="toggle" label="Auto refresh" checked={autoRefresh} data-name="autoRefresh" onchange={handleFilter} message-toggle-active="" message-toggle-inactive="" class="control-checkbox"></lightning-input>
           <div class="control-buttons">
             <lightning-button label="Refresh" icon-name="utility:refresh" onclick={loadLogs} disabled={isLoadingLogs}></lightning-button>

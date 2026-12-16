@@ -1,7 +1,7 @@
 @IsTest
 private class InspectorNativeDebugLogsTest {
-    private static final String LOG_ID = '07L000000000001';
-    private static final String OTHER_LOG_ID = '07L000000000002';
+    private static final String LOG_ID = String.valueOf(Id.valueOf('07L000000000001'));
+    private static final String OTHER_LOG_ID = String.valueOf(Id.valueOf('07L000000000002'));
     private static final String SAMPLE_LOG = String.join(
         new List<String>{
             '67.0 APEX_CODE,FINEST;APEX_PROFILING,INFO',
@@ -25,9 +25,9 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void getLogs_listsLogsWithUserNamesAndStorage() {
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('GET', 'SELECT Id, LogUserId', 200, '{"records":[' + logRecord(LOG_ID, 1500) + ']}')
-            .on('GET', '/query/01gNEXT', 200, '{"records":[{"LogLength":500}]}')
-            .on('GET', 'SELECT LogLength FROM ApexLog', 200, '{"records":[{"LogLength":1500}],"nextRecordsUrl":"/services/data/v67.0/tooling/query/01gNEXT-2000"}');
+            .answer('GET', 'SELECT Id, LogUserId', 200, '{"records":[' + logRecord(LOG_ID, 1500) + ']}')
+            .answer('GET', '/query/01gNEXT', 200, '{"records":[{"LogLength":500}]}')
+            .answer('GET', 'SELECT LogLength FROM ApexLog', 200, '{"records":[{"LogLength":1500}],"nextRecordsUrl":"/services/data/v67.0/tooling/query/01gNEXT-2000"}');
 
         Test.startTest();
         InspectorNativeDebugLogs.LogPage page = InspectorNativeDebugLogs.getLogs(UserInfo.getUserId());
@@ -48,7 +48,7 @@ private class InspectorNativeDebugLogsTest {
 
     @IsTest
     static void getLogs_showsTheApiErrorMessage() {
-        InspectorNativeRestMock.install().on('GET', 'FROM ApexLog', 403, '[{"message":"Insufficient privileges"}]');
+        InspectorNativeRestMock.install().answer('GET', 'FROM ApexLog', 403, '[{"message":"Insufficient privileges"}]');
 
         Test.startTest();
         try {
@@ -63,8 +63,8 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void getLogSummaries_readsCodeUnitsErrorsAndCounts() {
         InspectorNativeRestMock.install()
-            .on('GET', 'SELECT Id, LogLength FROM ApexLog', 200, '{"records":[{"Id":"' + LOG_ID + '","LogLength":900},{"Id":"' + OTHER_LOG_ID + '","LogLength":' + (InspectorNativeDebugLogs.MAX_SUMMARY_BYTES + 1) + '}]}')
-            .on('GET', '/ApexLog/' + LOG_ID + '/Body', 200, SAMPLE_LOG);
+            .answer('GET', 'SELECT Id, LogLength FROM ApexLog', 200, '{"records":[{"Id":"' + LOG_ID + '","LogLength":900},{"Id":"' + OTHER_LOG_ID + '","LogLength":' + (InspectorNativeDebugLogs.MAX_SUMMARY_BYTES + 1) + '}]}')
+            .answer('GET', '/ApexLog/' + LOG_ID + '/Body', 200, SAMPLE_LOG);
 
         Test.startTest();
         List<InspectorNativeDebugLogs.LogSummary> summaries = InspectorNativeDebugLogs.getLogSummaries(new List<Id>{ LOG_ID, OTHER_LOG_ID, '07L000000000003' });
@@ -105,8 +105,8 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void getLogBody_returnsTheText() {
         InspectorNativeRestMock.install()
-            .on('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[{"LogLength":900}]}')
-            .on('GET', '/ApexLog/' + LOG_ID + '/Body', 200, SAMPLE_LOG);
+            .answer('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[{"LogLength":900}]}')
+            .answer('GET', '/ApexLog/' + LOG_ID + '/Body', 200, SAMPLE_LOG);
 
         Test.startTest();
         String body = InspectorNativeDebugLogs.getLogBody(LOG_ID);
@@ -118,7 +118,7 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void getLogBody_refusesLargeLogs() {
         InspectorNativeRestMock.install()
-            .on('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[{"LogLength":' + (InspectorNativeDebugLogs.MAX_VIEW_BYTES + 1) + '}]}');
+            .answer('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[{"LogLength":' + (InspectorNativeDebugLogs.MAX_VIEW_BYTES + 1) + '}]}');
 
         Test.startTest();
         try {
@@ -132,7 +132,7 @@ private class InspectorNativeDebugLogsTest {
 
     @IsTest
     static void getLogBody_reportsMissingLogs() {
-        InspectorNativeRestMock.install().on('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[]}');
+        InspectorNativeRestMock.install().answer('GET', 'SELECT LogLength FROM ApexLog WHERE Id', 200, '{"records":[]}');
 
         Test.startTest();
         try {
@@ -147,7 +147,7 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void deleteLogs_countsSuccessesAndFailures() {
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('DELETE', '/composite/sobjects', 200, '[{"id":"' + LOG_ID + '","success":true,"errors":[]},{"id":"' + OTHER_LOG_ID + '","success":false,"errors":[{"message":"entity is deleted"}]}]');
+            .answer('DELETE', '/composite/sobjects', 200, '[{"id":"' + LOG_ID + '","success":true,"errors":[]},{"id":"' + OTHER_LOG_ID + '","success":false,"errors":[{"message":"entity is deleted"}]}]');
 
         Test.startTest();
         InspectorNativeDebugLogs.DeleteResult result = InspectorNativeDebugLogs.deleteLogs(new List<Id>{ LOG_ID, OTHER_LOG_ID });
@@ -174,8 +174,8 @@ private class InspectorNativeDebugLogsTest {
     @IsTest
     static void deleteAllLogs_deletesTheQueriedLogs() {
         InspectorNativeRestMock.install()
-            .on('GET', 'SELECT Id FROM ApexLog', 200, '{"records":[{"Id":"' + LOG_ID + '"}]}')
-            .on('DELETE', '/composite/sobjects', 200, '[{"id":"' + LOG_ID + '","success":true,"errors":[]}]');
+            .answer('GET', 'SELECT Id FROM ApexLog', 200, '{"records":[{"Id":"' + LOG_ID + '"}]}')
+            .answer('DELETE', '/composite/sobjects', 200, '[{"id":"' + LOG_ID + '","success":true,"errors":[]}]');
 
         Test.startTest();
         InspectorNativeDebugLogs.DeleteResult result = InspectorNativeDebugLogs.deleteAllLogs(UserInfo.getUserId());

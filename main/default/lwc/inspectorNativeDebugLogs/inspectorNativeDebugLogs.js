@@ -10,7 +10,7 @@ import startLogging from '@salesforce/apex/InspectorNativeTraceFlags.startLoggin
 import stopLogging from '@salesforce/apex/InspectorNativeTraceFlags.stopLogging';
 import USER_ID from '@salesforce/user/Id';
 import { logChange } from 'c/inspectorNativeAuditLogUtils';
-import { describeWhatRan, filterLogs, formatBytes, formatDuration, formatTimeLeft, hasError } from 'c/inspectorNativeDebugLogUtils';
+import { describeWhatRan, filterLogs, formatBytes, formatDuration, formatTimeLeft, hasError, isErrorStatus, isOwnLog } from 'c/inspectorNativeDebugLogUtils';
 import { loadPrefs, savePrefs } from 'c/inspectorNativePrefsUtils';
 import { showToast } from 'c/inspectorNativeSharedUtils';
 import LightningConfirm from 'lightning/confirm';
@@ -23,7 +23,7 @@ const SUMMARY_BATCH = 10;
 const MAX_SUMMARIZED = 300;
 const AUTO_REFRESH_MS = 15000;
 const PREFS_KEY = 'debugLogs';
-const REMEMBERED = ['debugLevelKey', 'minutes', 'errorsOnly', 'autoRefresh'];
+const REMEMBERED = ['debugLevelKey', 'minutes', 'errorsOnly', 'hideOwn', 'autoRefresh'];
 const TARGET_TYPES = [
   { label: 'User', value: 'User' },
   { label: 'Apex class', value: 'ApexClass' },
@@ -75,6 +75,7 @@ export default class InspectorNativeDebugLogs extends LightningElement {
   userFilter = '';
   search = '';
   errorsOnly = false;
+  hideOwn = true;
   autoRefresh = false;
   _selectedIds = new Set();
   _summaryRun = 0;
@@ -279,6 +280,7 @@ export default class InspectorNativeDebugLogs extends LightningElement {
     const run = ++this._summaryRun;
     const maxBytes = this._page?.maxSummaryBytes ?? 0;
     const pending = this._rows
+      .filter((row) => !isOwnLog(row))
       .slice(0, MAX_SUMMARIZED)
       .filter((row) => !this._summaries.has(row.id) && row.sizeBytes <= maxBytes)
       .map((row) => row.id);
@@ -312,7 +314,7 @@ export default class InspectorNativeDebugLogs extends LightningElement {
   }
 
   get filteredRows() {
-    return filterLogs(this.rowsWithSummaries, { search: this.search, userId: this.userFilter, errorsOnly: this.errorsOnly });
+    return filterLogs(this.rowsWithSummaries, { search: this.search, userId: this.userFilter, errorsOnly: this.errorsOnly, hideOwn: this.hideOwn });
   }
 
   get visibleRows() {
@@ -336,11 +338,11 @@ export default class InspectorNativeDebugLogs extends LightningElement {
         whatRan: whatRan.title,
         whatRanMore: whatRan.more,
         whatRanTitle: summary?.codeUnits?.join('\n') ?? row.operation,
-        isReading: !summary && row.sizeBytes <= maxBytes,
+        isReading: !summary && row.sizeBytes <= maxBytes && !isOwnLog(row),
         counts,
         note,
         operationText: [row.operation, row.application !== 'Unknown' ? row.application : undefined].filter(Boolean).join(' · '),
-        statusText: row.status === 'Success' && summary?.errorText ? 'Success (error caught)' : row.status,
+        statusText: summary?.errorText && !isErrorStatus(row.status) ? `${row.status} (error caught)` : row.status,
         statusClass: failed ? 'status-badge status-badge_error' : 'status-badge status-badge_ok',
         errorText: summary?.errorText,
         sizeText: formatBytes(row.sizeBytes),
@@ -358,8 +360,10 @@ export default class InspectorNativeDebugLogs extends LightningElement {
   get countText() {
     const shown = this.filteredRows.length;
     const more = shown > MAX_RENDERED_ROWS ? ` (first ${MAX_RENDERED_ROWS} shown)` : '';
+    const own = this.hideOwn ? this.rowsWithSummaries.filter(isOwnLog).length : 0;
+    const hidden = own ? ` · ${own.toLocaleString()} from this app hidden` : '';
     const truncated = this._page?.isTruncated ? ' · only the latest 1,000 are listed' : '';
-    return `${shown.toLocaleString()} log${shown === 1 ? '' : 's'}${more}${truncated}`;
+    return `${shown.toLocaleString()} log${shown === 1 ? '' : 's'}${more}${hidden}${truncated}`;
   }
 
   get storageText() {

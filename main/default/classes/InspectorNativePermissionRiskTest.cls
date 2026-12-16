@@ -1,7 +1,12 @@
 @IsTest
 private class InspectorNativePermissionRiskTest {
     private static User createStandardUser() {
-        Profile standardProfile = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
+        // Standard profile names are translated, so 'Standard User' isn't found in every org.
+        Profile standardProfile = [
+            SELECT Id FROM Profile
+            WHERE UserLicense.Name = 'Salesforce' AND PermissionsCustomizeApplication = false
+            LIMIT 1
+        ];
         String uniqueSuffix = String.valueOf(System.currentTimeMillis());
         User user = new User(
             FirstName = 'Test',
@@ -51,10 +56,10 @@ private class InspectorNativePermissionRiskTest {
         System.assertEquals('ExportReport', found.permissionApiName);
         System.assertEquals('Permission Set', found.sourceType);
         System.assertEquals(permissionSet.Id, found.sourceId);
-        System.assertEquals(false, found.isAdmin, 'A Standard User profile is not an admin');
+        System.assertEquals(false, found.isAdmin, 'A profile without Customize Application is not an admin');
         System.assertEquals(expiry.date(), found.expirationDate.date());
         System.assertNotEquals(null, found.heldSince);
-        System.assertEquals('Standard User', found.profileName);
+        System.assertEquals([SELECT Profile.Name FROM User WHERE Id = :user.Id].Profile.Name, found.profileName);
         System.assertEquals(false, found.isSystemUser);
         System.assertEquals('Standard', found.userType);
     }

@@ -7,9 +7,10 @@
   hours; extend or turn off running trace flags. The log list shows what each log actually ran
   (classes, triggers, flows, anonymous Apex), its first error and its debug/SOQL/DML counts, and
   how much of the org's 1,000 MB log storage is used; filter by user, text or errors, with auto
-  refresh. Open a log for an overview (errors, limit use), a tree of what ran with times, debug
+  refresh. Logs made only by this app are hidden unless you ask for them. Open a log for an overview (errors, limit use), a tree of what ran with times, debug
   output, queries with repeated ones first, DML, and the full log with search and "Show in log".
   Download or delete logs. Needs View All Data. Changes are recorded in Audit Logs.
+- The Apex tests now pass in a newly created org and in orgs in other languages.
 - **Less sideways scrolling, and no more accidental "back" from a trackpad swipe.**
   - While the app is open, a sideways swipe never turns into browser back/forward. Wide tables
     scroll inside their own area, with a shadow on the edge that has more columns.

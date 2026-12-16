@@ -9,6 +9,7 @@ import {
   formatTimeLeft,
   groupQueries,
   hasError,
+  isOwnLog,
   parseEntries,
   parseHeader,
   parseLog
@@ -201,6 +202,24 @@ describe('filterLogs and hasError', () => {
 
   it('treats a failed status or a found error as an error', () => {
     expect(rows.map(hasError)).toEqual([false, true, true]);
+  });
+
+  it('treats a translated success status as success', () => {
+    expect(hasError({ status: 'Erfolg' })).toBe(false);
+    expect(hasError({ status: 'Erfolg', summary: { codeUnits: [], errorText: 'System.DmlException' } })).toBe(true);
+    expect(hasError({ status: 'Insert failed. First exception on row 0; first error: REQUIRED_FIELD_MISSING, Erforderliche Felder fehlen: [Name]' })).toBe(true);
+    expect(hasError({ status: 'Attempt to de-reference a null object' })).toBe(true);
+  });
+
+  it('recognizes and hides logs where only this app ran', () => {
+    const own = [
+      { id: '4', operation: '/apex/inspectornativesessionid', status: 'Success' },
+      { id: '5', operation: '/aura', status: 'Success', summary: { codeUnits: ['apex://InspectorNativeDebugLogs/ACTION$getLogs', 'VF: /apex/inspectornativesessionid'] } }
+    ];
+    const mixed = { id: '6', operation: '/aura', status: 'Success', summary: { codeUnits: ['InspectorNativeSoqlRunner.run()', 'AccountTrigger'] } };
+    expect(own.map(isOwnLog)).toEqual([true, true]);
+    expect(isOwnLog(mixed)).toBe(false);
+    expect(filterLogs([...rows, ...own, mixed], { hideOwn: true }).map((row) => row.id)).toEqual(['1', '2', '3', '6']);
   });
 });
 

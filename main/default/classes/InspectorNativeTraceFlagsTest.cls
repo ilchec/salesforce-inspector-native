@@ -17,8 +17,8 @@ private class InspectorNativeTraceFlagsTest {
     static void getLoggingState_listsFlagsAndLevelsWithPresetsFirst() {
         Datetime expiration = Datetime.now().addHours(1);
         InspectorNativeRestMock.install()
-            .on('GET', 'FROM DebugLevel', 200, '{"records":[' + levelRecord(LEVEL_ID, 'SFDC_DevConsole', 'SFDC_DevConsole') + ',' + levelRecord(NEW_LEVEL_ID, 'SIN_Light', 'Inspector Native: Light') + ']}')
-            .on('GET', 'FROM TraceFlag', 200, '{"records":[{"Id":"' + FLAG_ID + '","TracedEntityId":"' + UserInfo.getUserId() + '","LogType":"USER_DEBUG",'
+            .answer('GET', 'FROM DebugLevel', 200, '{"records":[' + levelRecord(LEVEL_ID, 'SFDC_DevConsole', 'SFDC_DevConsole') + ',' + levelRecord(NEW_LEVEL_ID, 'SIN_Light', 'Inspector Native: Light') + ']}')
+            .answer('GET', 'FROM TraceFlag', 200, '{"records":[{"Id":"' + FLAG_ID + '","TracedEntityId":"' + UserInfo.getUserId() + '","LogType":"USER_DEBUG",'
                 + '"DebugLevelId":"' + LEVEL_ID + '","DebugLevel":{"MasterLabel":"SFDC_DevConsole"},"StartDate":"2026-12-16T10:00:00.000+0000",'
                 + '"ExpirationDate":"' + InspectorNativeRestClient.toApiDatetime(expiration).replace('Z', '+0000') + '"}]}');
 
@@ -43,10 +43,10 @@ private class InspectorNativeTraceFlagsTest {
     @IsTest
     static void startLogging_createsAUserFlagWithAPresetLevel() {
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('GET', 'FROM DebugLevel WHERE DeveloperName', 200, '{"records":[]}')
-            .on('POST', '/tooling/sobjects/DebugLevel', 201, '{"id":"' + NEW_LEVEL_ID + '","success":true}')
-            .on('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[]}')
-            .on('POST', '/tooling/sobjects/TraceFlag', 201, '{"id":"' + FLAG_ID + '","success":true}');
+            .answer('GET', 'FROM DebugLevel WHERE DeveloperName', 200, '{"records":[]}')
+            .answer('POST', '/tooling/sobjects/DebugLevel', 201, '{"id":"' + NEW_LEVEL_ID + '","success":true}')
+            .answer('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[]}')
+            .answer('POST', '/tooling/sobjects/TraceFlag', 201, '{"id":"' + FLAG_ID + '","success":true}');
 
         Test.startTest();
         Id flagId = InspectorNativeTraceFlags.startLogging(UserInfo.getUserId(), 'preset:SIN_Detailed', 30);
@@ -68,8 +68,8 @@ private class InspectorNativeTraceFlagsTest {
     static void startLogging_updatesTheExistingFlagForAClass() {
         ApexClass apexClass = [SELECT Id FROM ApexClass WHERE Name = 'InspectorNativeTraceFlags' LIMIT 1];
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[{"Id":"' + FLAG_ID + '"}]}')
-            .on('POST', '/tooling/sobjects/TraceFlag/' + Id.valueOf(FLAG_ID), 204, '');
+            .answer('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[{"Id":"' + FLAG_ID + '"}]}')
+            .answer('POST', '/tooling/sobjects/TraceFlag/' + Id.valueOf(FLAG_ID), 204, '');
 
         Test.startTest();
         Id flagId = InspectorNativeTraceFlags.startLogging(apexClass.Id, LEVEL_ID, 5000);
@@ -88,8 +88,8 @@ private class InspectorNativeTraceFlagsTest {
     static void startLogging_createsAClassTracingFlag() {
         ApexClass apexClass = [SELECT Id FROM ApexClass WHERE Name = 'InspectorNativeTraceFlags' LIMIT 1];
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[]}')
-            .on('POST', '/tooling/sobjects/TraceFlag', 201, '{"id":"' + FLAG_ID + '","success":true}');
+            .answer('GET', 'FROM TraceFlag WHERE TracedEntityId', 200, '{"records":[]}')
+            .answer('POST', '/tooling/sobjects/TraceFlag', 201, '{"id":"' + FLAG_ID + '","success":true}');
 
         Test.startTest();
         InspectorNativeTraceFlags.startLogging(apexClass.Id, LEVEL_ID, null);
@@ -127,8 +127,8 @@ private class InspectorNativeTraceFlagsTest {
     static void extendLogging_addsToTheTimeLeft() {
         Datetime expiration = Datetime.now().addMinutes(30);
         InspectorNativeRestMock mock = InspectorNativeRestMock.install()
-            .on('GET', 'SELECT ExpirationDate FROM TraceFlag', 200, '{"records":[{"ExpirationDate":"' + InspectorNativeRestClient.toApiDatetime(expiration).replace('Z', '+0000') + '"}]}')
-            .on('POST', '_HttpMethod=PATCH', 204, '');
+            .answer('GET', 'SELECT ExpirationDate FROM TraceFlag', 200, '{"records":[{"ExpirationDate":"' + InspectorNativeRestClient.toApiDatetime(expiration).replace('Z', '+0000') + '"}]}')
+            .answer('POST', '_HttpMethod=PATCH', 204, '');
 
         Test.startTest();
         InspectorNativeTraceFlags.extendLogging(FLAG_ID, 60);
@@ -141,7 +141,7 @@ private class InspectorNativeTraceFlagsTest {
 
     @IsTest
     static void extendLogging_reportsAMissingFlag() {
-        InspectorNativeRestMock.install().on('GET', 'SELECT ExpirationDate FROM TraceFlag', 200, '{"records":[]}');
+        InspectorNativeRestMock.install().answer('GET', 'SELECT ExpirationDate FROM TraceFlag', 200, '{"records":[]}');
 
         Test.startTest();
         try {
@@ -155,7 +155,7 @@ private class InspectorNativeTraceFlagsTest {
 
     @IsTest
     static void stopLogging_deletesTheFlag() {
-        InspectorNativeRestMock mock = InspectorNativeRestMock.install().on('DELETE', '/tooling/sobjects/TraceFlag/', 204, '');
+        InspectorNativeRestMock mock = InspectorNativeRestMock.install().answer('DELETE', '/tooling/sobjects/TraceFlag/', 204, '');
 
         Test.startTest();
         InspectorNativeTraceFlags.stopLogging(FLAG_ID);

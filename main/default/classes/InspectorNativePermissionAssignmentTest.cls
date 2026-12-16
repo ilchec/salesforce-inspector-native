@@ -19,7 +19,12 @@ private class InspectorNativePermissionAssignmentTest {
     }
 
     private static User createTestUser(String suffix) {
-        Profile standardProfile = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
+        // Standard profile names are translated, so 'Standard User' isn't found in every org.
+        Profile standardProfile = [
+            SELECT Id FROM Profile
+            WHERE UserLicense.Name = 'Salesforce' AND PermissionsCustomizeApplication = false
+            LIMIT 1
+        ];
         String uniqueSuffix = suffix + String.valueOf(System.currentTimeMillis());
         User user = new User(
             FirstName = 'Test',
