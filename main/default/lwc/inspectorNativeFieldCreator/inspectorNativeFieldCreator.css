@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 .page-container {
   max-width: 100%;
 }
@@ -31,6 +33,11 @@
   .field-table td {
     display: block;
     width: 100%;
+  }
+
+  .field-table td {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
   }
 
   .field-table tr {

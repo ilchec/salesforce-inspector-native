@@ -24,6 +24,11 @@
   padding-bottom: 0.5rem;
 }
 
+/* A toggle is taller than a checkbox; this lines up the two. */
+.control-toggle {
+  padding-bottom: 0.125rem;
+}
+
 .control-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -47,6 +52,11 @@
   margin-top: 0.5rem;
 }
 
+/* "What ran" takes the rest; on a narrow window the table scrolls instead of squeezing it. */
+.logs-table {
+  min-width: 60rem;
+}
+
 .col-select {
   width: 2.75rem;
 }
@@ -55,12 +65,12 @@
   width: 10rem;
 }
 
-.col-wide {
-  width: 32%;
+.col-operation {
+  width: 9rem;
 }
 
 .col-status {
-  width: 14rem;
+  width: 11rem;
 }
 
 .col-size {

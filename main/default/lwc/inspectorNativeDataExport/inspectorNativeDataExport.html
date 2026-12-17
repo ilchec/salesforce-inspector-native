@@ -114,7 +114,7 @@
                 Pick a function per field to aggregate (COUNT, SUM, AVG, MIN, MAX...) or to Group by.
               </p>
               <p lwc:else class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">Tick fields on the left. With none selected the query returns Id (or COUNT() if "Count records" is on).</p>
-              <table lwc:if={hasSelectedFields} class="slds-table slds-table_cell-buffer slds-table_bordered selected-table">
+              <table lwc:if={hasSelectedFields} class="slds-table slds-table_cell-buffer slds-table_bordered selected-table sin-table">
                 <tbody>
                   <template for:each={selectedFieldRows} for:item="field" for:index="index">
                     <tr key={field.name}>

@@ -5,7 +5,7 @@ import { LightningElement, wire } from 'lwc';
 
 const SETTINGS_NAV_NAME = 'settings';
 const PREFS_KEY = 'app';
-const DEFAULT_PREFS = { isNavCollapsed: false, isCompact: false };
+const DEFAULT_PREFS = { isNavCollapsed: false };
 // Lightning Experience's fixed global header and app tab bar.
 const FIXED_HEADER_SELECTORS = ['#oneHeader', '.oneAppNavContainer'];
 const ABOUT_NAV_NAME = 'about';
@@ -76,8 +76,7 @@ const TAB_CONFIG_QUERY = gql`
  * "Tab Settings" links to the custom metadata type in Setup. "About" is static text; the version
  * also shows below the nav (appVersion).
  *
- * The menu can be hidden for more room, and "Compact tables" tightens every tool's tables; both are
- * remembered in the browser. While the app is open, sideways overscroll on the page is switched off
+ * The menu can be hidden for more room, which is remembered in the browser. While the app is open, sideways overscroll on the page is switched off
  * so a trackpad swipe across a wide table can't trigger the browser's back/forward navigation.
  * @alias InspectorNativeApp
  * @extends LightningElement
@@ -90,7 +89,6 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
   appVersion = APP_VERSION;
 
   isNavCollapsed = DEFAULT_PREFS.isNavCollapsed;
-  isCompact = DEFAULT_PREFS.isCompact;
 
   _enabledByDeveloperName = {};
   _previousOverscroll;
@@ -100,7 +98,6 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
   connectedCallback() {
     const prefs = loadPrefs(PREFS_KEY, DEFAULT_PREFS);
     this.isNavCollapsed = prefs.isNavCollapsed;
-    this.isCompact = prefs.isCompact;
     this.setPageOverscroll(true);
     this._onResize = () => this.measureStickyTop();
     window.addEventListener('resize', this._onResize);
@@ -159,24 +156,15 @@ export default class InspectorNativeApp extends NavigationMixin(LightningElement
   }
 
   rememberPrefs() {
-    savePrefs(PREFS_KEY, { isNavCollapsed: this.isNavCollapsed, isCompact: this.isCompact });
+    savePrefs(PREFS_KEY, { isNavCollapsed: this.isNavCollapsed });
   }
 
   get layoutClass() {
     return this.isNavCollapsed ? 'app-layout app-layout_collapsed' : 'app-layout';
   }
 
-  get contentClass() {
-    return this.isCompact ? 'content-column content-column_compact' : 'content-column';
-  }
-
   handleToggleNav() {
     this.isNavCollapsed = !this.isNavCollapsed;
-    this.rememberPrefs();
-  }
-
-  handleCompactChange(event) {
-    this.isCompact = event.target.checked;
     this.rememberPrefs();
   }
 

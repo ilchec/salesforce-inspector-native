@@ -1,3 +1,5 @@
+@import 'c/inspectorNativeTableStyles';
+
 /* Layout for the body and footer containers. */
 .entry-body {
   padding: 0.5rem 0;

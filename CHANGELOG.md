@@ -23,8 +23,8 @@
     object under the type; User Comparison and Translation Finder wrap long values.
   - Field Creator turns each field into a card when there isn't room for the table, instead of
     needing 800 pixels.
-  - "Hide menu" (top of the left menu) gives the tools the full width; "Compact tables" (bottom of
-    the menu) tightens every table. Both are remembered.
+  - "Hide menu" (top of the left menu) gives the tools the full width, and is remembered. Table
+    rows are more compact in every tool.
 - **Columns menu** in Permission Risk and Schema Explorer to hide columns you don't need.
 - **Filters are remembered** per tool: Permission Risk (thresholds, filters, sort, columns), Audit
   Logs (tool, status, section, "only mine") and Schema Explorer (last object, columns).

@@ -39,7 +39,7 @@
         </p>
         <div lwc:if={csvPreviewRows.length} class="preview-table-wrapper">
           <p class="slds-text-body_small slds-text-color_weak slds-p-bottom_x-small">Preview of the imported data</p>
-          <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+          <table class="slds-table slds-table_bordered slds-table_cell-buffer sin-table">
             <thead>
               <tr class="slds-line-height_reset">
                 <template for:each={csvHeadersForMapping} for:item="header">
@@ -117,7 +117,7 @@
           <p lwc:if={dryRunError} class="slds-text-color_error">{dryRunError}</p>
           <template lwc:if={deleteDryRunSummary}>
             <p class="slds-m-bottom_small"><strong>{deleteDryRunSummary}</strong></p>
-            <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout dry-run-table">
+            <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout dry-run-table sin-table">
               <thead>
                 <tr class="slds-line-height_reset">
                   <th scope="col" class="dry-run-row-col">Row</th>
@@ -155,7 +155,7 @@
           All or nothing was requested, but {createdBeforeStopCount} record(s) were already saved before a failure
           stopped the rest — each row is saved independently, so those were not rolled back.
         </p>
-        <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+        <table class="slds-table slds-table_bordered slds-table_cell-buffer sin-table">
           <thead>
             <tr class="slds-line-height_reset">
               <th scope="col">Row</th>
@@ -337,7 +337,7 @@
         </section>
 
         <div>
-          <table class="slds-table slds-table_bordered slds-table_cell-buffer record-grid-table">
+          <table class="slds-table slds-table_bordered slds-table_cell-buffer record-grid-table sin-table">
             <thead>
               <tr class="slds-line-height_reset">
                 <th lwc:if={queryMode} class="row-action-col" scope="col">

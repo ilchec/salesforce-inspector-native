@@ -2,13 +2,12 @@
      @import 'c/inspectorNativeTableStyles';
    then add the classes to its <table>. */
 
-/* Density. The app shell's "Compact tables" switch sets these custom properties; they inherit
-   into every tool, so one switch changes all tables. */
+/* Compact rows, the same in every tool. */
 .sin-table th,
 .sin-table td {
-  padding-top: var(--sin-cell-padding-y, 0.25rem);
-  padding-bottom: var(--sin-cell-padding-y, 0.25rem);
-  font-size: var(--sin-table-font-size, inherit);
+  padding-top: 0.0625rem;
+  padding-bottom: 0.0625rem;
+  font-size: 0.75rem;
 }
 
 /* Header row stays on top while the rows scroll (needs a c-inspector-native-scroll-area with a
@@ -50,13 +49,20 @@
   color: #706e6b;
 }
 
+/* A white card for a group of controls, so they stand out from the grey page. */
+.sin-panel,
+.sin-sticky-toolbar {
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid #dddbda;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
 /* A tool's filter and button row stays on screen while its results scroll past, just below
    Lightning's fixed header (--sin-sticky-top is measured by the app shell). */
 .sin-sticky-toolbar {
   position: sticky;
   top: var(--sin-sticky-top, 0px);
   z-index: 5;
-  background: #ffffff;
-  padding-bottom: 0.5rem;
-  box-shadow: 0 1px 0 #e5e5e5;
 }

@@ -45,28 +45,30 @@
         <p lwc:elseif={isLoadingState} class="slds-text-color_weak">Loading trace flags...</p>
         <p lwc:else class="slds-text-color_weak">Nobody is being traced right now.</p>
 
-        <div class="controls-row slds-m-top_small">
-          <lightning-combobox label="Trace" options={targetTypeOptions} value={targetType} onchange={handleTargetType} class="control-narrow"></lightning-combobox>
-          <c-inspector-native-search-select
-            label={targetLabel}
-            options={targetOptions}
-            value={targetId}
-            data-name="targetId"
-            onchange={handleLoggingField}
-            disabled={isLoadingTargets}
-            class="control-wide"
-          ></c-inspector-native-search-select>
-          <c-inspector-native-search-select label="Debug level" options={debugLevelOptions} value={debugLevelKey} data-name="debugLevelKey" onchange={handleLoggingField} class="control-wide"></c-inspector-native-search-select>
-          <lightning-combobox label="For" options={durationOptions} value={minutes} data-name="minutes" onchange={handleLoggingField} class="control-narrow"></lightning-combobox>
-          <div class="control-buttons">
-            <lightning-button variant="brand" label="Start logging" icon-name="utility:play" onclick={handleStart} disabled={isStartDisabled}></lightning-button>
-            <lightning-button label="Log my activity" onclick={handleLogMe} disabled={isWorking} title="Trace yourself with the chosen debug level and duration"></lightning-button>
+        <div class="sin-panel slds-m-top_small">
+          <div class="controls-row">
+            <lightning-combobox label="Trace" options={targetTypeOptions} value={targetType} onchange={handleTargetType} class="control-narrow"></lightning-combobox>
+            <c-inspector-native-search-select
+              label={targetLabel}
+              options={targetOptions}
+              value={targetId}
+              data-name="targetId"
+              onchange={handleLoggingField}
+              disabled={isLoadingTargets}
+              class="control-wide"
+            ></c-inspector-native-search-select>
+            <c-inspector-native-search-select label="Debug level" options={debugLevelOptions} value={debugLevelKey} data-name="debugLevelKey" onchange={handleLoggingField} class="control-wide"></c-inspector-native-search-select>
+            <lightning-combobox label="For" options={durationOptions} value={minutes} data-name="minutes" onchange={handleLoggingField} class="control-narrow"></lightning-combobox>
+            <div class="control-buttons">
+              <lightning-button variant="brand" label="Start logging" icon-name="utility:play" onclick={handleStart} disabled={isStartDisabled}></lightning-button>
+              <lightning-button label="Log my activity" onclick={handleLogMe} disabled={isWorking} title="Trace yourself with the chosen debug level and duration"></lightning-button>
+            </div>
           </div>
+          <p lwc:if={selectedLevelText} class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">Levels: {selectedLevelText}</p>
+          <p lwc:if={isClassTarget} class="slds-text-body_small slds-m-top_xx-small">
+            A class or trigger trace flag doesn't save logs by itself: it changes the log levels while that code runs, in the logs of a user who is being traced.
+          </p>
         </div>
-        <p lwc:if={selectedLevelText} class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">Levels: {selectedLevelText}</p>
-        <p lwc:if={isClassTarget} class="slds-text-body_small slds-m-top_xx-small">
-          A class or trigger trace flag doesn't save logs by itself: it changes the log levels while that code runs, in the logs of a user who is being traced.
-        </p>
       </section>
 
       <section class="slds-m-top_large">
@@ -76,7 +78,7 @@
           <lightning-input type="search" label="Search" placeholder="Class, trigger, operation, error..." value={search} data-name="search" onchange={handleFilter} class="control-wide"></lightning-input>
           <lightning-input type="checkbox" label="Only errors" checked={errorsOnly} data-name="errorsOnly" onchange={handleFilter} class="control-checkbox"></lightning-input>
           <lightning-input type="checkbox" label="Hide this app's own logs" checked={hideOwn} data-name="hideOwn" onchange={handleFilter} class="control-checkbox"></lightning-input>
-          <lightning-input type="toggle" label="Auto refresh" checked={autoRefresh} data-name="autoRefresh" onchange={handleFilter} message-toggle-active="" message-toggle-inactive="" class="control-checkbox"></lightning-input>
+          <lightning-input type="toggle" label="Auto refresh" checked={autoRefresh} data-name="autoRefresh" onchange={handleFilter} message-toggle-active="" message-toggle-inactive="" class="control-toggle"></lightning-input>
           <div class="control-buttons">
             <lightning-button label="Refresh" icon-name="utility:refresh" onclick={loadLogs} disabled={isLoadingLogs}></lightning-button>
             <lightning-button label={deleteSelectedLabel} icon-name="utility:delete" onclick={handleDeleteSelected} disabled={hasNoSelection}></lightning-button>
@@ -93,15 +95,15 @@
           <span lwc:if={storageText} class={storageClass}> · {storageText}</span>
         </p>
         <c-inspector-native-scroll-area class="table-wrapper" max-height="70vh" label="Debug logs">
-          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout sin-table sin-sticky-header">
+          <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout sin-table sin-sticky-header logs-table">
             <thead>
               <tr class="slds-line-height_reset">
                 <th scope="col" class="col-select">
                   <lightning-input type="checkbox" label="Select all shown logs" variant="label-hidden" checked={isAllVisibleSelected} onchange={handleSelectAll}></lightning-input>
                 </th>
                 <th scope="col" class="col-date">Time / User</th>
-                <th scope="col" class="col-wide">What ran</th>
-                <th scope="col">Operation</th>
+                <th scope="col">What ran</th>
+                <th scope="col" class="col-operation">Operation</th>
                 <th scope="col" class="col-status">Status</th>
                 <th scope="col" class="col-size">Size / Duration</th>
                 <th scope="col" class="col-actions"><span class="slds-assistive-text">Actions</span></th>
